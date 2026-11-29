@@ -1250,3 +1250,37 @@ html { touch-action: manipulation; } /* pas de zoom par double appui */
 .map-locate svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; }
 .map-locate svg .dot { fill: currentColor; stroke: none; }
 .map-locate a.busy svg { animation: sync-spin 1s linear infinite; }
+/* Réglages, « Notes affichées » : le logo de chaque site devant son nom (même hauteur que dans la liste des films) */
+#ratingList .rating-logo { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 30px; font-style: normal; }
+#ratingList .rating-logo svg { display: block; height: 13px; width: auto; max-width: 30px; }
+#ratingList .rating-logo[data-k='imdb'] svg { height: 11px; }
+#ratingList .rating-logo[data-k='sc'] svg, #ratingList .rating-logo[data-k='mc'] svg, #ratingList .rating-logo[data-k='rt'] svg { height: 15.6px; }
+#ratingList .rating-logo[data-k='press'] svg, #ratingList .rating-logo[data-k='spect'] svg { height: 17px; }
+#ratingList .rating-logo[data-k='lb'] svg { height: 8px; }
+/* Réglages, « Boutons affichés » : poignée ≡ pour changer l'ordre */
+.ctl-row { display: flex; align-items: center; }
+.ctl-row > .pop-opt { flex: 1; min-width: 0; }
+.ctl-drag { flex: none; width: 40px; text-align: center; font-size: 18px; line-height: 32px; color: var(--muted); cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+.ctl-row.dragging { background: var(--hover); box-shadow: 0 2px 10px rgba(0, 0, 0, .12); position: relative; z-index: 1; }
+.ctl-row.dragging .ctl-drag { cursor: grabbing; color: var(--ink); }
+
+/* Mobile : fenêtre des critiques presse dans le style des menus de filtre — carte flottante au-dessus de la barre du bas,
+   coins arrondis, fond très sombre (même teinte que les menus), textes clairs */
+@media (max-width: 860px) {
+  .prefs.press-panel {
+    --bg: var(--glass-solid, #1e1e1e); --surface: var(--glass-solid, #1e1e1e); --ink: #fff; --muted: #9a9a9a; --faint: #555; --line: #4a4a4a; --hair: #333; --hover: #2a2a2a; --active: #2a2a2a;
+    top: auto; left: 8px; right: 8px; bottom: calc(var(--mbar-h, 100px) + 8px); width: auto; min-width: 0; max-height: 70dvh;
+    background: var(--bg); color: var(--ink); border: 0; border-radius: 10px !important; box-shadow: 0 8px 30px rgba(0, 0, 0, .35);
+    transform: translateY(16px); overscroll-behavior: contain;
+  }
+  .is-app .prefs.press-panel { bottom: calc(var(--mbar-h, 100px) + 3em + 8px); }
+  .prefs.press-panel.open { transform: none; }
+  .press-panel .prefs-head { height: auto; padding: 14px 6px 6px 16px; border-bottom: 0; background: var(--bg); text-transform: uppercase; letter-spacing: .04em; }
+  .press-panel .prefs-head b { font-weight: 500; }
+  .press-panel .prefs-head .icon-btn { border: 0; background: none; color: #fff; }
+  .press-panel .press-avg, .press-panel .press-list li, .press-panel #pressBody > .hint { padding-left: 16px; padding-right: 16px; }
+}
+@media (max-width: 860px) { .pop.above .pop-list-row { display: none; } } /* Lieu (mobile) : plus de choix Paris & petite couronne / intra-muros / petite couronne ; « Réinitialiser » revient à partout */
+@media (max-width: 860px) { .pop.above .pop-near { border-bottom: 0; } } /* plus de filet en bas du menu Lieu */
+#prefs .transfer-prefs { display: none !important; } /* « Transférer mes préférences » : masqué pour le moment (le compte synchronisé s'en charge) */
+#prefs.has-account .local-prefs { display: none !important; } /* avec un compte : ni « restent dans ce navigateur », ni « Tout effacer » */

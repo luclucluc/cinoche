@@ -178,7 +178,6 @@
       <section data-ppanel="affichage">
         <h3>Boutons affichés</h3>
         <div class="checks" id="controlList"></div>
-        <p class="hint">Un filtre masqué est réinitialisé.</p>
       </section>
 
       <section data-ppanel="masquages" hidden>
@@ -197,15 +196,15 @@
       </section>
 
       <section data-ppanel="donnees" hidden>
-        <h3>Stockage des préférences</h3>
-        <div class="seg" id="syncModeSeg">
+        <h3>Stockage des préférences avec compte</h3>
+        <div class="seg" id="syncModeSeg" hidden><!-- choix « Dans ce navigateur » masqué pour le moment (voir sync.js) -->
           <button data-mode="local">Dans ce navigateur</button>
           <button data-mode="account">Compte synchronisé</button>
         </div>
         <div id="syncBody"></div>
       </section>
 
-      <section data-ppanel="donnees" hidden>
+      <section data-ppanel="donnees" class="transfer-prefs" hidden><!-- masquée pour le moment (style.css) -->
         <h3>Transférer mes préférences</h3>
         <p class="hint">Exportez vos préférences pour les retrouver sur un autre navigateur ou un autre ordinateur.</p>
         <div class="btns">
@@ -218,8 +217,9 @@
         <p class="hint" id="ioStatus"></p>
       </section>
 
-      <section data-ppanel="donnees" hidden>
-        <p class="hint">Vos préférences (favoris, position, thème, notes, masquages…) restent dans ce navigateur : rien n’est envoyé à un serveur.</p>
+      <section data-ppanel="donnees" class="local-prefs" hidden>
+        <h3>Stockage des préférences sans compte</h3>
+        <p class="hint" id="localNote">Sans créer de compte, vos préférences (favoris, position, thème, notes, masquages…) restent dans ce navigateur : rien n’est envoyé à un serveur.</p>
         <div class="btns"><button class="btn" id="forget">Tout effacer</button></div>
       </section>
 

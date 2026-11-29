@@ -14,7 +14,10 @@ const KEY_LEN = 26;
 const PUSH_DELAY = 2500;
 
 export const syncConfigured = () => !!SYNC.endpoint;
-export const syncMode = () => (localStorage.getItem(K.mode) === 'account' ? 'account' : 'local');
+// Le mode « Dans ce navigateur » est masqué pour le moment : tout le monde est en « Compte synchronisé ».
+// (Rien n'est envoyé tant qu'aucun compte n'est créé ou rejoint : le compte reste à créer d'un geste.)
+const LOCAL_MODE = false;
+export const syncMode = () => (LOCAL_MODE && localStorage.getItem(K.mode) !== 'account' ? 'local' : 'account');
 const getKey = () => localStorage.getItem(K.key);
 
 let hooks = null; // { collect, apply, onChange }

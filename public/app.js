@@ -88,6 +88,14 @@ const sortOptions = () => [
   ['title', 'Titre A → Z'],
 ];
 // Notes affichées (réglable dans Compte) ; toutes par défaut
+// Ordre des notes, réglable dans Compte → Affichage → Notes affichées (le tableau RATINGS est trié sur place)
+const RATINGS_BASE = RATINGS.map((r) => r.key);
+function applyRatingsOrder() {
+  const o = store.get('ratingsOrder', []);
+  const rank = (k) => (o.includes(k) ? o.indexOf(k) : 100 + RATINGS_BASE.indexOf(k));
+  RATINGS.sort((a, b) => rank(a.key) - rank(b.key));
+}
+applyRatingsOrder();
 const visibleRatings = () => RATINGS.filter((r) => state.showRatings.has(r.key));
 
 const state = {
@@ -112,7 +120,7 @@ const state = {
   seen: store.get('seen', {}),
   hiddenPeople: new Set(store.get('hiddenPeople', [])), // acteurs / réalisateurs masqués
   hiddenChains: new Set(store.get('hiddenChains', [])), // enseignes masquées
-  hiddenControls: new Set(store.get('hiddenControls', [])), // boutons de la colonne masqués (Compte → Affichage)
+  hiddenControls: new Set(store.get('hiddenControls', []).filter((k) => k !== 'view')), // boutons de la colonne masqués (Compte → Affichage) ; Liste / Carte ne se masque plus
   showRatings: new Set(store.get('ratings', RATINGS.map((r) => r.key))), // notes affichées
   open: new Set(),
   geo: store.get('geo', null), // { lat, lon, label } — reste dans ce navigateur
@@ -209,7 +217,7 @@ async function init() {
 function showSwipeHint() {
   const KEY = 'cinoche-hint-swipe';
   try { if (localStorage.getItem(KEY)) return; } catch { return; }
-  if (!MOBILE.matches || state.hiddenControls.has('view') || JOIN_KEY) return;
+  if (!MOBILE.matches || JOIN_KEY) return;
   try { localStorage.setItem(KEY, '1'); } catch { /* navigation privée : tant pis, elle reviendra */ }
   const el = document.createElement('div');
   el.className = 'swipe-hint';
@@ -318,7 +326,14 @@ const FILTERS = {
 
 // ------------------------------------------------------------------ Mobile : pastilles de filtre en bas d'écran
 // Blanches tant qu'aucun choix n'est fait, noires dès qu'un choix est défini ; le menu s'ouvre au-dessus.
-const MCHIPS = ['zone', 'hours', 'tab', 'cinemas', 'cards', 'genres', 'langs', 'formats', 'version'];
+const MCHIPS_BASE = ['zone', 'hours', 'tab', 'cinemas', 'cards', 'genres', 'langs', 'formats', 'version'];
+// Ordre des boutons, réglable dans Compte → Affichage → Boutons affichés (le PDF reste toujours au bout)
+const orderedKeys = (keys) => {
+  const o = store.get('controlsOrder', []);
+  const rank = (k) => (o.includes(k) ? o.indexOf(k) : 100 + (MCHIPS_BASE.includes(k) ? MCHIPS_BASE.indexOf(k) : 50 + keys.indexOf(k))); // par défaut : l'ordre de la barre
+  return [...keys].sort((a, b) => rank(a) - rank(b));
+};
+let MCHIPS = orderedKeys(MCHIPS_BASE);
 const MCHIP_NONE = { zone: 'Partout', hours: '8h-minuit', tab: 'Tous les films', cinemas: 'Tous cinémas', cards: 'Pas de carte', genres: 'Tous genres', langs: 'Toutes langues', formats: 'Tous formats', version: 'VO & VF' };
 const MCHIP_ICON = {
   zone: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7" /><path d="M12 2.5v4M12 17.5v4M2.5 12h4M17.5 12h4" /></svg>',
@@ -985,7 +1000,7 @@ function bindControls() {
     let g = null;
     document.addEventListener('touchstart', (e) => {
       g = null;
-      if (!MOBILE.matches || popKey || turning || e.touches.length !== 1 || state.hiddenControls.has('view')) return;
+      if (!MOBILE.matches || popKey || turning || e.touches.length !== 1) return;
       const t = e.touches[0];
       if (t.clientX < 24 || t.clientX > innerWidth - 24) return; // bords : gestes « page précédente / suivante » du navigateur
       if (!e.target.closest('main') || e.target.closest('input, .days, .mchips, #mbar, .pop, [data-scroll-x], #map, .leaflet-container')) return;
@@ -1555,7 +1570,7 @@ let current = { shows: [], byKey: new Map() };
 // Boutons de la colonne de filtres que l'on peut masquer (Compte → Affichage)
 const CONTROLS = [
   ['tab', 'Sélection'], ['hours', 'Heures'], ['zone', 'Lieu'], ['cinemas', 'Cinémas'], ['cards', 'Cartes'],
-  ['langs', 'Langues'], ['genres', 'Genres'], ['formats', 'Format'], ['version', 'VO / VF'], ['view', 'Liste / Carte'], ['pdf', 'Télécharger le PDF'],
+  ['langs', 'Langues'], ['genres', 'Genres'], ['formats', 'Format'], ['version', 'VO / VF'], ['pdf', 'Télécharger le PDF'], // Liste / Carte : toujours disponible
 ];
 function controlEl(key) {
   if (key === 'version') return $('#version');
@@ -2381,11 +2396,13 @@ function renderPrefs() {
   const films = Object.values(P.movies).filter(isHiddenMovie).length;
   $('#peopleHint').textContent = names.length ? `${films} film${films > 1 ? 's' : ''} du programme masqué${films > 1 ? 's' : ''}.` : 'Aucun nom masqué.';
 
-  $('#controlList').innerHTML = CONTROLS.map(
-    ([k, label]) => `<label class="pop-opt"><input type="checkbox" value="${k}" ${state.hiddenControls.has(k) ? '' : 'checked'} /><span>${esc(label)}</span></label>`
-  ).join('');
+  const labels = Object.fromEntries(CONTROLS);
+  const keys = CONTROLS.map(([k]) => k).filter((k) => k !== 'pdf');
+  $('#controlList').innerHTML =
+    orderedKeys(keys).map((k) => `<div class="ctl-row" data-k="${k}"><label class="pop-opt"><input type="checkbox" value="${k}" ${state.hiddenControls.has(k) ? '' : 'checked'} /><span>${esc(labels[k])}</span></label><span class="ctl-drag" aria-label="Déplacer" title="Faire glisser pour changer l’ordre">≡</span></div>`).join('') +
+    `<div class="ctl-row" data-k="pdf"><label class="pop-opt"><input type="checkbox" value="pdf" ${state.hiddenControls.has('pdf') ? '' : 'checked'} /><span>${esc(labels.pdf)}</span></label></div>`;
   $('#ratingList').innerHTML = RATINGS.map(
-    (r) => `<label class="pop-opt"><input type="checkbox" value="${r.key}" ${state.showRatings.has(r.key) ? 'checked' : ''} /><span>${esc(r.title.replace(/^Note /, '').replace(/^./, (c) => c.toUpperCase()))}</span></label>`
+    (r) => `<div class="ctl-row" data-k="${r.key}"><label class="pop-opt"><input type="checkbox" value="${r.key}" ${state.showRatings.has(r.key) ? 'checked' : ''} /><i class="rating-logo" data-k="${r.key}" aria-hidden="true">${LOGOS[r.key] || ''}</i><span>${esc(r.title.replace(/^Note /, '').replace(/^./, (c) => c.toUpperCase()))}</span></label><span class="ctl-drag" aria-label="Déplacer" title="Faire glisser pour changer l’ordre">≡</span></div>`
   ).join('');
   const count = (id) => Object.values(P.theaters).filter((t) => t.chain === id).length;
   $('#chainList').innerHTML = CHAINS.map(
@@ -2727,6 +2744,8 @@ function renderSync(st = sync.syncState()) {
       <button class="btn" type="submit">Utiliser</button></form>`;
   }
   box.innerHTML = html + (st.error ? `<p class="hint sync-error">${esc(st.error)}</p>` : '');
+  // avec un compte, les préférences sont aussi en ligne : la phrase serait fausse, et « Tout effacer » ne viderait que ce navigateur
+  $('#prefs').classList.toggle('has-account', st.mode === 'account' && !!st.key);
 }
 
 function bindSync() {
@@ -2885,6 +2904,47 @@ function bindPrefs() {
   };
 
   // Boutons affichés dans la colonne de filtres
+  // Ordre des boutons et des notes : on fait glisser une ligne par sa poignée ≡
+  const sortable = (list, done) => list.addEventListener('pointerdown', (e) => {
+    const handle = e.target.closest('.ctl-drag');
+    if (!handle) return;
+    e.preventDefault();
+    const row = handle.closest('.ctl-row');
+    row.classList.add('dragging');
+    // suivi sur toute la page : déplacer la ligne dans la liste ferait perdre le suivi d'un écouteur posé sur elle
+    const move = (ev) => {
+      if (ev.pointerId !== e.pointerId) return;
+      for (const r of list.querySelectorAll('.ctl-row:has(.ctl-drag)')) {
+        if (r === row) continue;
+        const b = r.getBoundingClientRect();
+        if (ev.clientY < b.top + b.height / 2 && r.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING) { r.before(row); break; }
+        if (ev.clientY > b.top + b.height / 2 && r.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_PRECEDING) r.after(row);
+      }
+    };
+    const up = (ev) => {
+      if (ev.pointerId !== e.pointerId) return;
+      removeEventListener('pointermove', move);
+      removeEventListener('pointerup', up);
+      removeEventListener('pointercancel', up);
+      row.classList.remove('dragging');
+      done([...list.querySelectorAll('.ctl-row:has(.ctl-drag)')].map((r) => r.dataset.k));
+    };
+    addEventListener('pointermove', move);
+    addEventListener('pointerup', up);
+    addEventListener('pointercancel', up);
+  });
+  sortable($('#controlList'), (order) => {
+    store.set('controlsOrder', order);
+    MCHIPS = orderedKeys(MCHIPS_BASE);
+    $('#mchips').innerHTML = ''; // la barre des filtres se reconstruit dans le nouvel ordre
+    render();
+  });
+  sortable($('#ratingList'), (order) => {
+    store.set('ratingsOrder', order);
+    applyRatingsOrder();
+    store.set('ratings', RATINGS.map((r) => r.key).filter((k) => state.showRatings.has(k)));
+    render(); // notes de la liste des films, en-tête de tri et fiches dans le nouvel ordre
+  });
   $('#controlList').onchange = (e) => {
     const k = e.target.value;
     if (e.target.checked) state.hiddenControls.delete(k);
