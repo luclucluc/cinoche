@@ -190,7 +190,6 @@ async function init() {
   readHash();
   buildDays();
   bindControls();
-  $('#openMode').textContent = IS_APP ? 'Ouvert en mode App' : 'Ouvert dans le navigateur'; // pour vérifier la détection du mode App
   $('#updated').textContent = `Mis à jour le ${new Date(P.generatedAt).toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' })}`;
   render();
   // Compte synchronisé (facultatif) : inactif tant que config.js n'est pas renseigné
@@ -2370,8 +2369,7 @@ function renderPrefs() {
   for (const b of $('#orderSeg').children) b.classList.toggle('on', b.dataset.order === state.showOrder);
 
   const names = [...state.hiddenPeople].sort((a, b) => a.localeCompare(b, 'fr'));
-  const nHidden = state.hiddenPeople.size + state.hiddenChains.size;
-  $('#hideCount').textContent = nHidden ? ` · ${nHidden}` : '';
+
   $('#hiddenPeople').innerHTML = names.map((n) => `<li><span>${esc(n)}</span><button data-unhide="${esc(n)}" aria-label="Ne plus masquer ${esc(n)}">✕</button></li>`).join('');
   const films = Object.values(P.movies).filter(isHiddenMovie).length;
   $('#peopleHint').textContent = names.length ? `${films} film${films > 1 ? 's' : ''} du programme masqué${films > 1 ? 's' : ''}.` : 'Aucun nom masqué.';

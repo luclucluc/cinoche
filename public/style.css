@@ -1223,3 +1223,5 @@ html { touch-action: manipulation; } /* pas de zoom par double appui */
     background: linear-gradient(to top, var(--bg) 0%, color-mix(in srgb, var(--bg) 80%, transparent) 45%, transparent 100%);
   }
 }
+@media (max-width: 860px) { #prefs, #seenPanel, #friendsPanel { border-top: 0; border-left: 0; } } /* Compte, Vus, Amis en plein écran : sans filet en haut ni à gauche */
+.prefs-foot a.plain-link { text-decoration: none; } /* « www.paris-cine.info » : lien sans soulignement */
