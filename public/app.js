@@ -197,6 +197,36 @@ async function init() {
   });
   if (JOIN_KEY) { openPrefs(); setPrefsTab('donnees'); } // montre le résultat de la synchronisation
   initFriends();
+  showSwipeHint();
+}
+
+// Première visite sur mobile : explique le passage Liste ↔ Carte par un glissement horizontal (une seule fois).
+// Disparaît au premier appui ou glissement, ou après quelques secondes.
+function showSwipeHint() {
+  const KEY = 'cinoche-hint-swipe';
+  try { if (localStorage.getItem(KEY)) return; } catch { return; }
+  if (!MOBILE.matches || state.hiddenControls.has('view') || JOIN_KEY) return;
+  try { localStorage.setItem(KEY, '1'); } catch { /* navigation privée : tant pis, elle reviendra */ }
+  const el = document.createElement('div');
+  el.className = 'swipe-hint';
+  el.setAttribute('role', 'status');
+  el.innerHTML = `<svg viewBox="0 0 84 28" aria-hidden="true">
+      <path class="sh-arrow" d="M14 14H2m5-5-5 5 5 5" />
+      <g class="sh-hand" transform="translate(30 2)"><path d="M22 14a8 8 0 0 1-8 8M18 11v-1a2 2 0 0 0-4 0M14 10V9a2 2 0 0 0-4 0v1M10 9.5V4a2 2 0 0 0-4 0v10M18 11a2 2 0 1 1 4 0v3a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15" /></g>
+      <path class="sh-arrow" d="M70 14h12m-5-5 5 5-5 5" />
+    </svg><p>Swiper pour passer du mode liste au mode carte</p>`;
+  document.body.append(el);
+  let gone = false;
+  const hide = () => {
+    if (gone) return;
+    gone = true;
+    el.classList.add('out');
+    setTimeout(() => el.remove(), 400);
+    removeEventListener('touchstart', hide, true);
+  };
+  addEventListener('touchstart', hide, true);
+  el.addEventListener('click', hide);
+  setTimeout(hide, 6000);
 }
 
 function parisNow() {
@@ -484,11 +514,12 @@ function morph(el, key, open, done) {
   const a = chip.getBoundingClientRect(), b = el.getBoundingClientRect();
   if (!b.width || !b.height) return done?.();
   const white = key === 'pdf'; // le bouton PDF est blanc : sa fenêtre aussi
-  const pill = { transformOrigin: '0 0', transform: `translate(${a.left - b.left}px, ${a.top - b.top}px) scale(${a.width / b.width}, ${a.height / b.height})`, background: white ? 'rgba(255, 255, 255, .7)' : 'rgba(40, 40, 40, .95)' };
-  const full = { transformOrigin: '0 0', transform: 'none', background: white ? '#fff' : '#000' };
+  const pill = { transformOrigin: '0 0', transform: `translate(${a.left - b.left}px, ${a.top - b.top}px) scale(${a.width / b.width}, ${a.height / b.height})`, background: getComputedStyle(chip).backgroundColor }; // part de la couleur exacte de la pastille (thème clair ou sombre)
+  const full = { transformOrigin: '0 0', transform: 'none', background: white ? '#fff' : getComputedStyle(el).getPropertyValue('--glass-solid').trim() || '#000' }; // couleur du menu (thème clair ou sombre)
   const opts = { duration: open ? MORPH_MS : MORPH_MS - 60, easing: open ? 'cubic-bezier(.2, .8, .2, 1)' : 'cubic-bezier(.4, 0, .2, 1)' };
   const start = !open && morphFrom ? { ...full, transform: morphFrom } : full;
-  el.animate(open ? [pill, full] : [start, pill], opts).onfinish = () => done?.();
+  el.classList.add('no-blur'); // flou d'arrière-plan coupé pendant l'animation
+  el.animate(open ? [pill, full] : [start, pill], opts).onfinish = () => { el.classList.remove('no-blur'); done?.(); };
   // contenu : invisible pendant la déformation
   for (const c of el.children) c.animate(open ? [{ opacity: 0 }, { opacity: 0, offset: .55 }, { opacity: 1 }] : [{ opacity: 1 }, { opacity: 0, offset: .3 }, { opacity: 0 }], opts);
 }
@@ -535,6 +566,7 @@ function shiftCarousel(dir, next) {
   });
   popKey = next;
   popChip = chipFor(next);
+  pop.classList.remove('no-blur'); // glissement terminé : le flou revient
   for (const c of document.querySelectorAll('.chip')) c.classList.toggle('open', c === popChip);
   const row = $('#mchips'), r = popChip.getBoundingClientRect(), rr = row.getBoundingClientRect();
   if (r.left < rr.left || r.right > rr.right) row.scrollLeft += r.left - rr.left - 8; // la pastille reste en vue
@@ -947,7 +979,11 @@ function bindControls() {
       if (!MOBILE.matches || popKey || turning || e.touches.length !== 1 || state.hiddenControls.has('view')) return;
       const t = e.touches[0];
       if (t.clientX < 24 || t.clientX > innerWidth - 24) return; // bords : gestes « page précédente / suivante » du navigateur
-      if (!e.target.closest('main') || e.target.closest('input, .show-list, .days, .mchips, #mbar, .pop, [data-scroll-x], #map, .leaflet-container')) return;
+      if (!e.target.closest('main') || e.target.closest('input, .days, .mchips, #mbar, .pop, [data-scroll-x], #map, .leaflet-container')) return;
+      // un bloc qui défile lui-même à l'horizontale (notes trop nombreuses…) garde son geste ; le reste, horaires compris, fait tourner le cube
+      for (let el = e.target; el && el !== document.body; el = el.parentElement) {
+        if (el.scrollWidth > el.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(el).overflowX)) return;
+      }
       g = { x: t.clientX, y: t.clientY, axis: null, turn: null, v: 0, lx: t.clientX, lt: performance.now() };
       // la vue change pendant le geste : l'élément touché peut sortir de la page, ses événements ne remontent plus
       // jusqu'au document ; on les écoute donc aussi sur lui
@@ -1105,6 +1141,7 @@ function bindControls() {
       else if (sw.dy > 0 && sw.atTop) sw.axis = 'y';
       else { sw = null; return; } // défilement normal de la liste
       for (const el of popCards()) el.getAnimations().forEach((x) => x.cancel());
+      pop.classList.add('no-blur'); // pendant le glissement : pas de flou, plus fluide
     }
     e.preventDefault();
     const keys = visibleMChips(), i = keys.indexOf(popKey);
@@ -1119,7 +1156,7 @@ function bindControls() {
     const fast = Date.now() - t < 250;
     const cards = popCards();
     const from = cards[0].style.transform;
-    const back = () => { for (const el of cards) { el.style.transform = ''; el.animate([{ transform: from }, { transform: 'none' }], { duration: 200, easing: 'cubic-bezier(.2, .7, .2, 1)' }); } };
+    const back = () => { for (const el of cards) { el.style.transform = ''; el.animate([{ transform: from }, { transform: 'none' }], { duration: 200, easing: 'cubic-bezier(.2, .7, .2, 1)' }).onfinish = () => pop.classList.remove('no-blur'); } };
     if (axis === 'y') {
       if (!(dy > 80 || (fast && dy > 30))) return back();
       // même fermeture que la croix (chaque menu rétrécit jusqu'à sa pastille), en partant de la position du doigt
@@ -1305,10 +1342,22 @@ function bindControls() {
       head.getAnimations().forEach((a) => a.cancel());
       if (open) { box.classList.add('info-open'); alignInfoCols(box); }
       if (reducedMotion()) { if (!open) box.classList.remove('info-open'); return; }
-      const h = head.offsetHeight, mb = getComputedStyle(head).marginBottom;
-      const shut = { height: '0px', marginBottom: '0px', opacity: 0, overflow: 'hidden' };
-      const full = { height: h + 'px', marginBottom: mb, opacity: 1, overflow: 'hidden' };
-      const anim = head.animate(open ? [shut, full] : [full, shut], { duration: 260, easing: 'cubic-bezier(.2, .7, .2, 1)' });
+      const cs = getComputedStyle(head), h = head.offsetHeight;
+      const shut = { height: '0px', marginTop: '0px', marginBottom: '0px', opacity: 0, overflow: 'hidden' };
+      const full = { height: h + 'px', marginTop: cs.marginTop, marginBottom: cs.marginBottom, opacity: 1, overflow: 'hidden' };
+      const opts = { duration: 260, easing: 'cubic-bezier(.2, .7, .2, 1)' };
+      const anim = head.animate(open ? [shut, full] : [full, shut], opts);
+      // l'espace au-dessus des séances change aussi entre fiche ouverte et fermée : il suit le même mouvement
+      const bt = box.querySelector(':scope > .by-time');
+      if (bt) {
+        bt.getAnimations().forEach((a) => a.cancel());
+        // ici la fiche porte « info-open » (ouverture : déjà ajouté ; fermeture : retiré à la fin) : on lit les deux valeurs
+        const withInfo = getComputedStyle(bt).paddingTop;
+        box.classList.remove('info-open');
+        const without = getComputedStyle(bt).paddingTop;
+        box.classList.add('info-open');
+        bt.animate([{ paddingTop: open ? without : withInfo }, { paddingTop: open ? withInfo : without }], opts);
+      }
       if (!open) anim.onfinish = () => box.classList.remove('info-open');
       return;
     }
@@ -1682,8 +1731,10 @@ function groupByTheater(shows) {
   const out = [];
   let lastGroup = null;
   for (const x of list) {
-    const g = state.favs.has(x.t.id) ? '★ Mes cinémas' : x.t.area;
-    if (g !== lastGroup) out.push({ group: (lastGroup = g) });
+    // favoris en tête, sans titre de groupe (une étoile devant leur nom les signale)
+    const fav = state.favs.has(x.t.id);
+    const g = fav ? '★' : x.t.area;
+    if (g !== lastGroup) { lastGroup = g; if (!fav) out.push({ group: g }); }
     const key = 't' + x.t.id;
     out.push({ key, t: x.t, shows: x.shows, html: theaterRow(key, x.t, x.shows) });
   }
@@ -1804,7 +1855,7 @@ function theaterRow(key, t, shows) {
   const sel = state.selected === t.id ? ' sel' : '';
   return `<li class="item cine-item${open}${sel}" data-key="${key}" id="${key}">
     <div class="row" role="button" tabindex="0">
-      <span class="title">${esc(t.name)}<small class="cine-addr">${fmtPlace(t.address)}</small></span>
+      <span class="title">${state.favs.has(t.id) ? '<span class="cine-star" aria-label="Cinéma favori">★</span>' : ''}${esc(t.name)}<small class="cine-addr">${fmtPlace(t.address)}</small></span>
       <span class="cine-meta">${dist(t) != null ? `<b class="dist">${fmtDistance(dist(t))}</b>` : ''}<span>${nFilms} film${nFilms > 1 ? 's' : ''}</span></span>
     </div>
     <div class="detail"></div>

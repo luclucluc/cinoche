@@ -908,7 +908,7 @@ sup { font-size: .7em; line-height: 0; vertical-align: super; }
 /* Mobile : aucun triangle dans les boutons */
 @media (max-width: 860px) {
   .chip:not(.mchip) { padding-right: 9px; }
-  .chip::after, .info-toggle::after, .friend summary::after, .list-head .sort-head::after { content: none; }
+  .chip::after, .friend summary::after, .list-head .sort-head::after { content: none; }
   .pop-near-lead { display: none; } /* filtre Lieu : pas de « Autour de » */
   /* « Ma position » : même style que les pastilles du bas ; gris au repos, blanc une fois active */
   .pop.above .locate-btn { display: inline-flex; align-items: center; height: 38px; padding: 0 16px; border: 1px solid #8a8a8a; border-radius: 999px !important; background: none; color: #b5b5b5; font: var(--fs-text) var(--sans); }
@@ -1125,3 +1125,84 @@ html { touch-action: manipulation; } /* pas de zoom par double appui */
   .pop-pdf .pdf-go { background: #000; color: #fff; }
 }
 #prefs > .prefs-foot { line-height: 1.3; } /* infos du pied des réglages : interlignage resserré */
+@media (max-width: 860px) { .pop.above .pop-hours { margin-top: 16px; } } /* Heures : de l'espace (hors zone de prise du curseur) entre le titre, sa croix et le curseur */
+@media (max-width: 860px) { .pop.above .pop-x { padding: 10px 12px; margin: -10px -12px; } } /* croix des menus : zone de toucher plus grande, même apparence */
+
+/* Thème sombre : pastilles de filtre et calendrier un peu plus clairs, pour se détacher du fond quasi noir */
+@media (max-width: 860px) {
+  :root[data-theme='dark'] .mchip, :root[data-theme='dark'] .mchip:hover, :root[data-theme='dark'] .mclear,
+  :root[data-theme='dark'] .mbar .days { background: rgba(62, 62, 62, .95); }
+  :root[data-theme='dark'] .mchip.active, :root[data-theme='dark'] .mchip.open { background: #000; }
+}
+
+/* Menus de filtre : même gris que les pastilles (au lieu du noir) ; champs un cran plus clairs pour rester visibles */
+@media (max-width: 860px) {
+  .pop.above:not(.pop-pdf) { --menu-bg: #282828; --surface: #282828; --bg: #282828; background: var(--menu-bg); }
+  :root[data-theme='dark'] .pop.above:not(.pop-pdf) { --menu-bg: #3e3e3e; --surface: #3e3e3e; --bg: #3e3e3e; }
+  .pop.above .pop-addr, .pop.above .pop-search { background: rgba(255, 255, 255, .1); }
+}
+
+/* Gris des pastilles, des jours et des menus : un peu plus foncé, translucide avec flou d'arrière-plan.
+   Le flou est retiré pendant les animations (agrandissement, carrousel) pour qu'elles restent fluides,
+   et absent des bouts de menus voisins (simple gris opaque). */
+@media (max-width: 860px) {
+  :root { --glass: rgba(30, 30, 30, .82); --glass-solid: #1e1e1e; }
+  :root[data-theme='dark'] { --glass: rgba(56, 56, 56, .82); --glass-solid: #383838; }
+  .mchip, .mchip:hover, .mclear, .mbar .days,
+  :root[data-theme='dark'] .mchip, :root[data-theme='dark'] .mchip:hover, :root[data-theme='dark'] .mclear, :root[data-theme='dark'] .mbar .days {
+    background: var(--glass); -webkit-backdrop-filter: blur(14px) saturate(1.2); backdrop-filter: blur(14px) saturate(1.2);
+  }
+  .mchip.active, .mchip.open, :root[data-theme='dark'] .mchip.active, :root[data-theme='dark'] .mchip.open { background: #000; }
+  .pop.above:not(.pop-pdf), :root[data-theme='dark'] .pop.above:not(.pop-pdf) {
+    --menu-bg: var(--glass); --surface: var(--glass-solid); --bg: var(--glass-solid);
+    -webkit-backdrop-filter: blur(18px) saturate(1.2); backdrop-filter: blur(18px) saturate(1.2);
+  }
+  .pop.above.pop-ghost, :root[data-theme='dark'] .pop.above.pop-ghost { --menu-bg: var(--glass-solid); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .pop.above.no-blur { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; background: var(--glass-solid) !important; }
+}
+@media (max-width: 860px) {
+  /* Menus : pas de flou d'arrière-plan (Safari le faisait clignoter en fin d'animation) ; gris foncé opaque */
+  .pop.above:not(.pop-pdf), :root[data-theme='dark'] .pop.above:not(.pop-pdf) { --menu-bg: var(--glass-solid); -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+@media (max-width: 860px) {
+  /* Thème sombre : un filtre actif (noir) garde un fin contour gris foncé pour se détacher du fond */
+  :root[data-theme='dark'] .mchip.active { box-shadow: inset 0 0 0 1px #4a4a4a, 0 1px 6px rgba(0, 0, 0, .12); }
+}
+
+/* Fiche film (mobile) : « Infos » avec son triangle calé à droite ; en mode semaine (onglets des jours dessous),
+   un filet traverse toute la largeur de la page sous « Infos » */
+@media (max-width: 860px) {
+  .info-toggle::after { margin-left: auto; }
+  .detail:has(.day-tabs) > .info-toggle {
+    width: calc(100% + 2 * var(--pad)); margin: 0 calc(-1 * var(--pad)); padding-left: var(--pad); padding-right: var(--pad);
+    border-bottom: 1px solid var(--hair);
+  }
+  .detail:has(.day-tabs) > .info-toggle + .film-head { margin-top: 12px; }
+}
+@media (max-width: 860px) { #results:not(.map-mode) .row.film-row { padding-top: 14px; padding-bottom: 14px; } } /* un peu plus d'air au-dessus et au-dessous de chaque film */
+
+/* Première visite (mobile) : comment passer de la liste à la carte */
+.swipe-hint { display: none; }
+@media (max-width: 860px) {
+  .swipe-hint { display: flex; flex-direction: column; align-items: center; gap: 12px; position: fixed; z-index: 45; left: 50%; top: 42%; transform: translate(-50%, -50%);
+    width: min(280px, calc(100vw - 48px)); padding: 22px 20px 18px; border-radius: 14px !important; background: var(--glass-solid, #1e1e1e); color: #fff; box-shadow: 0 10px 40px rgba(0, 0, 0, .3);
+    animation: sh-in .35s cubic-bezier(.2, .7, .2, 1) both; }
+  .swipe-hint.out { animation: sh-out .3s ease-in both; }
+  .swipe-hint svg { width: 120px; height: 40px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; overflow: visible; }
+  .swipe-hint .sh-hand { animation: sh-sway 1.6s ease-in-out infinite; }
+  .swipe-hint .sh-arrow { opacity: .7; }
+  .swipe-hint p { margin: 0; text-align: center; font-size: var(--fs-text); line-height: 1.35; }
+}
+@keyframes sh-in { from { opacity: 0; transform: translate(-50%, -46%) scale(.96); } }
+@keyframes sh-out { to { opacity: 0; transform: translate(-50%, -54%) scale(.98); } }
+@keyframes sh-sway { 0%, 100% { transform: translate(24px, 2px); } 50% { transform: translate(36px, 2px); } }
+@media (prefers-reduced-motion: reduce) { .swipe-hint, .swipe-hint .sh-hand { animation: none !important; } }
+@media (max-width: 860px) { #results:not(.map-mode) .film-row .cells { position: relative; top: .32em; } } /* ligne de base des notes posée sur le bas de l'affiche */
+@media (max-width: 860px) { #results .film-row .cells { padding-top: 4px; padding-bottom: 4px; margin-top: 0; margin-bottom: -4px; } } /* la rangée des notes défile à l'horizontale, donc rogne en hauteur : un peu de marge pour les logos les plus hauts (Allociné presse) */
+.cine-star { font-size: .6em; margin-right: .45em; vertical-align: .2em; } /* cinéma favori : étoile à 60 % de la taille du nom */
+@media (max-width: 860px) {
+  /* « Infos » : un + qui devient − à l'ouverture (au lieu du triangle) */
+  .info-toggle::after { content: "+"; font-size: 1.15em; line-height: 1; width: 1em; text-align: center; transition: none; transform: none; }
+  .info-open > .info-toggle::after { content: "\2212"; transform: none; }
+}
+@media (max-width: 860px) { #results.map-mode .cine-item .detail { padding-left: 10px; padding-right: 10px; } } /* cinéma déplié : contenu aligné sur le titre (10 px du bord) */
