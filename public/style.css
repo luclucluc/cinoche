@@ -1225,3 +1225,22 @@ html { touch-action: manipulation; } /* pas de zoom par double appui */
 }
 @media (max-width: 860px) { #prefs, #seenPanel, #friendsPanel { border-top: 0; border-left: 0; } } /* Compte, Vus, Amis en plein écran : sans filet en haut ni à gauche */
 .prefs-foot a.plain-link { text-decoration: none; } /* « www.paris-cine.info » : lien sans soulignement */
+@media (max-width: 860px) { .pop.above .pop-near .pop-radius-val { display: none; } } /* la distance choisie est à côté du titre « Lieu » */
+.prefs .seen-comment, .prefs .seen-comment:focus { margin: 10px 0 0; padding: 0; border: 0; outline: 0; background: transparent; } /* commentaire tout en bas, sans cadre */
+@media (max-width: 860px) { .prefs .seen-comment { font-size: var(--fs-text) !important; } } /* même taille que le reste de la fiche (le zoom de la page est bloqué) */
+/* Films vus : « Partager » et « Retirer » en gélules */
+.seen-actions .link { display: inline-flex; align-items: center; height: 30px; padding: 0 12px; border: 1px solid var(--line); border-radius: 999px !important; background: none; color: var(--ink); text-decoration: none; font-size: var(--fs-small); }
+.seen-actions .link.muted { border-color: var(--hair); color: var(--muted); }
+/* Mobile : panneaux Compte, Vus, Amis avec la même marge latérale que le reste du site (10 px, comme la liste des films) */
+@media (max-width: 860px) {
+  #prefs, #seenPanel, #friendsPanel { --side-pad: 10px; }
+  #prefs .prefs-head, #seenPanel .prefs-head, #friendsPanel .prefs-head { padding-left: var(--side-pad); }
+  #prefs section, #friendsPanel section { padding-left: var(--side-pad); padding-right: var(--side-pad); }
+  #seenPanel .seen-item, #seenPanel .seen-empty, #friendsPanel .friends-note { padding-left: var(--side-pad); padding-right: var(--side-pad); }
+  #prefs .prefs-foot, #seenPanel .prefs-foot, #friendsPanel .prefs-foot { padding-left: var(--side-pad); padding-right: var(--side-pad); }
+}
+/* Carte : bouton « Recentrer sur ma position », au-dessus du zoom */
+.map-locate a { display: flex !important; align-items: center; justify-content: center; }
+.map-locate svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; }
+.map-locate svg .dot { fill: currentColor; stroke: none; }
+.map-locate a.busy svg { animation: sync-spin 1s linear infinite; }

@@ -83,6 +83,45 @@ export class CineMap {
     this.base.getMaplibreMap().on('style.load', (e) => frenchLabels(e.target));
     this.layer = L.layerGroup().addTo(this.map);
     this.map.on('click', (e) => this.onPick({ lat: e.latlng.lat, lon: e.latlng.lng, label: 'Point choisi sur la carte' }));
+    this.addLocateControl();
+  }
+
+  // Bouton « Ma position », au-dessus du zoom : recentre la carte sur la position du téléphone (sans changer les filtres)
+  addLocateControl() {
+    const L = this.L;
+    if (!navigator.geolocation) return;
+    const Locate = L.Control.extend({
+      options: { position: 'bottomright' },
+      onAdd: () => {
+        const box = L.DomUtil.create('div', 'leaflet-bar leaflet-control map-locate');
+        const a = L.DomUtil.create('a', '', box);
+        a.href = '#';
+        a.title = 'Recentrer sur ma position';
+        a.setAttribute('role', 'button');
+        a.setAttribute('aria-label', 'Recentrer sur ma position');
+        a.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6.5" /><circle cx="12" cy="12" r="2" class="dot" /><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3" /></svg>';
+        L.DomEvent.disableClickPropagation(box);
+        L.DomEvent.on(a, 'click', (e) => { L.DomEvent.preventDefault(e); this.locate(a); });
+        return box;
+      },
+    });
+    new Locate().addTo(this.map); // ajouté après le zoom : Leaflet le place au-dessus
+    this.meLayer = L.layerGroup().addTo(this.map);
+  }
+
+  locate(btn) {
+    btn.classList.add('busy');
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        btn.classList.remove('busy');
+        const ll = [pos.coords.latitude, pos.coords.longitude];
+        this.meLayer.clearLayers();
+        this.L.circleMarker(ll, { radius: 7, weight: 3, color: '#fff', fillColor: '#2f7cf6', fillOpacity: 1, interactive: false }).addTo(this.meLayer);
+        this.map.setView(ll, Math.max(this.map.getZoom(), 14), { animate: true });
+      },
+      () => { btn.classList.remove('busy'); btn.title = 'Position indisponible'; },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
+    );
   }
 
   /**

@@ -428,7 +428,7 @@ function popHTML(key, mode) {
     (mode === 'inline'
       ? ''
       : mode === 'above'
-        ? `<div class="pop-head"><span class="pop-title"><b>${esc(f.label)}</b>${f.note ? `<small class="pop-head-note">${esc(f.note)}</small>` : ''}${key === 'hours' ? `<small class="pop-head-note pop-hours-val">${hoursShort()}</small>` : ''}</span><span class="pop-head-act">${isActive(key) ? '<button class="link" data-action="reset">Réinitialiser</button>' : ''}<button class="pop-x" data-action="close" aria-label="Fermer">✕</button></span></div>`
+        ? `<div class="pop-head"><span class="pop-title"><b>${esc(f.label)}</b>${f.note ? `<small class="pop-head-note">${esc(f.note)}</small>` : ''}${key === 'hours' ? `<small class="pop-head-note pop-hours-val">${hoursShort()}</small>` : ''}${key === 'zone' ? `<small class="pop-head-note pop-hours-val pop-dist-val">${state.zone === '@near' ? fmtDistance(state.radius) : ''}</small>` : ''}</span><span class="pop-head-act">${isActive(key) ? '<button class="link" data-action="reset">Réinitialiser</button>' : ''}<button class="pop-x" data-action="close" aria-label="Fermer">✕</button></span></div>`
         : `<div class="pop-head"><b>${esc(f.label)}</b>${f.single ? '' : '<button class="link" data-action="clear">Effacer</button>'}</div>`) +
     (key === 'zone' ? nearBlock() : '') +
     (key === 'hours' ? hoursBlock() : '') +
@@ -1259,6 +1259,8 @@ function bindControls() {
     if (e.target.classList.contains('pop-radius-range')) {
       state.radius = sliderToRadius(Number(e.target.value));
       pop.querySelector('.pop-radius-val').textContent = fmtDistance(state.radius);
+      const dv = pop.querySelector('.pop-dist-val'); // mobile : la distance s'affiche à côté du titre
+      if (dv) dv.textContent = fmtDistance(state.radius);
       pop.querySelector('.pop-near')?.classList.add('on');
       store.set('radius', state.radius);
       if (state.geo && state.zone !== '@near') {
@@ -2103,12 +2105,12 @@ function renderSeen() {
           <b>${esc(f.title)}</b>
           <small>${esc([f.directors.join(', '), f.year].filter(Boolean).join(' · '))}</small>
           <small>Vu le ${esc(date(f.at))}</small>
-          <textarea class="seen-comment" data-comment rows="1" maxlength="500" placeholder="Ajouter un commentaire…" aria-label="Mon commentaire">${esc(f.comment || '')}</textarea>
           <div class="seen-actions">
             <span class="stars" role="group" aria-label="Ma note">${[1, 2, 3, 4, 5].map((n) => `<button data-rate="${n}" class="${f.rating >= n ? 'on' : ''}" aria-label="${n} sur 5" title="${n}/5">${f.rating >= n ? '★' : '☆'}</button>`).join('')}</span>
             <button class="link" data-share>Partager</button>
             <button class="link muted" data-unseen>Retirer</button>
           </div>
+          <textarea class="seen-comment" data-comment rows="1" maxlength="500" placeholder="Ajouter un commentaire…" aria-label="Mon commentaire">${esc(f.comment || '')}</textarea>
         </div>
       </li>`).join('')
     : '<li class="seen-empty">Aucun film vu pour l’instant. Dans la liste, cliquez deux fois sur le signet d’un film pour le marquer comme vu.</li>';
