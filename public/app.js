@@ -132,6 +132,10 @@ let OPTIONS = {}; // valeurs possibles des filtres multiples
 
 init();
 
+// Ouvert en mode App (ajouté à l'écran d'accueil) : iOS le signale par navigator.standalone, les autres par display-mode
+const IS_APP = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+document.documentElement.classList.toggle('is-app', IS_APP);
+
 async function init() {
   stripHover();
   addEventListener('load', stripHover); // feuilles chargées plus tard (carte)

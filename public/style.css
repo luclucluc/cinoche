@@ -1206,3 +1206,9 @@ html { touch-action: manipulation; } /* pas de zoom par double appui */
   .info-open > .info-toggle::after { content: "\2212"; transform: none; }
 }
 @media (max-width: 860px) { #results.map-mode .cine-item .detail { padding-left: 10px; padding-right: 10px; } } /* cinéma déplié : contenu aligné sur le titre (10 px du bord) */
+
+/* Mode App sur mobile : la barre d'accueil de l'iPhone se superpose au bas de l'écran ; de l'espace sous les jours */
+@media (max-width: 860px) {
+  .is-app .mbar .days { padding-bottom: 1.3em; }
+  .is-app .mbar .day-ind { bottom: 1.3em; }
+}
