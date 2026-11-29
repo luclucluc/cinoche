@@ -241,27 +241,12 @@ const FILTERS = {
   zone: {
     label: 'Lieu',
     single: true,
-    options: () => {
-      const areas = [...new Set(Object.values(P.theaters).map((t) => t.area))];
-      const arr = areas.filter((a) => a.startsWith('Paris ')).sort((a, b) => parseInt(a.slice(6)) - parseInt(b.slice(6)));
-      const out = [
-        ['', 'Paris & petite couronne'],
-        ['@paris', 'Paris intra-muros'],
-        ['@banlieue', 'Petite couronne (92, 93, 94)'],
-        { group: 'Arrondissements' },
-        ...arr.map((a) => [a, a]),
-      ];
-      for (const [d, name] of Object.entries(DEPTS)) {
-        const cities = [...new Set(Object.values(P.theaters).filter((t) => t.dept === d).map((t) => t.area))].sort((a, b) => a.localeCompare(b, 'fr'));
-        if (!cities.length) continue;
-        out.push({ group: `${name} (${d})` }, ['@' + d, `Tout le ${name}`], ...cities.map((c) => [c, c]));
-      }
-      return out;
-    },
+    // Arrondissements et villes : plus de liste, on les tape dans le champ d'adresse (voir areaMatches)
+    options: () => [['', 'Paris & petite couronne'], ['@paris', 'Paris intra-muros'], ['@banlieue', 'Petite couronne (92, 93, 94)']],
     value: () => state.zone,
     set: (v) => { state.zone = v; store.set('zone', v); },
     def: '',
-    short: (v) => ({ '': 'Paris & petite couronne', '@paris': 'Paris', '@banlieue': 'Petite couronne', '@near': `${fmtDistance(state.radius)} autour de ${state.geo?.label || '…'}` })[v] ?? (DEPTS[v.slice(1)] || v),
+    short: (v) => ({ '': 'Paris & petite couronne', '@paris': 'Paris', '@banlieue': 'Petite couronne', '@near': `${fmtDistance(state.radius)} autour de ${state.geo?.label || '…'}` })[v] ?? (DEPTS[v.slice(1)] || areaLabel(v)),
   },
   cinemas: {
     label: 'Cinémas',
@@ -270,9 +255,10 @@ const FILTERS = {
       const all = Object.values(P.theaters).filter((t) => !isHiddenTheater(t)).sort(byPlace);
       const favs = all.filter((t) => state.favs.has(t.id));
       const out = [];
-      if (favs.length) out.push({ group: '★ Mes favoris', action: 'favs' }, ...favs.map((t) => [t.id, t.name, t.area]));
+      if (favs.length) out.push(...favs.map((t) => [t.id, t.name, t.area])); // favoris en tête, sans titre (le filet du groupe suivant les sépare)
       let g = null;
       for (const t of all) {
+        if (state.favs.has(t.id)) continue; // un favori n'apparaît qu'en tête
         if (t.area !== g) out.push({ group: (g = t.area) });
         out.push([t.id, t.name, t.area]);
       }
@@ -287,11 +273,73 @@ const FILTERS = {
     set: () => store.set('cards', [...state.cards]),
     none: 'Aucune',
   },
+  pdf: { label: 'PDF', neutral: true, single: true, options: () => [], value: () => '', set: () => {}, def: '' }, // fenêtre d'export (mobile), pas un filtre
   langs: { label: 'Langues', options: () => OPTIONS.langs.map((l) => [l, langLabel(l)]), none: 'Toutes', note: 'Langue originale du film.' },
   genres: { label: 'Genres', options: () => OPTIONS.genres.map((g) => [g, g]) },
   formats: { label: 'Format', options: () => OPTIONS.formats.map((f) => [f, FORMAT_LABEL[f] || f]) },
   sort: { label: 'Tri', single: true, options: sortOptions, value: () => state.sort, set: (v) => (state.sort = v), def: 'copies', neutral: true },
+  // Pastille VO / VF de la barre mobile (sur ordinateur : boutons de la colonne)
+  version: { label: 'Version', single: true, options: () => [['', 'VO & VF'], ['VO', 'VO'], ['VF', 'VF']], value: () => state.version, set: (v) => { state.version = v; store.set('version', v); }, def: '' },
 };
+
+// ------------------------------------------------------------------ Mobile : pastilles de filtre en bas d'écran
+// Blanches tant qu'aucun choix n'est fait, noires dès qu'un choix est défini ; le menu s'ouvre au-dessus.
+const MCHIPS = ['zone', 'hours', 'tab', 'cinemas', 'cards', 'genres', 'langs', 'formats', 'version'];
+const MCHIP_NONE = { zone: 'Partout', hours: '8h-minuit', tab: 'Tous les films', cinemas: 'Tous cinémas', cards: 'Pas de carte', genres: 'Tous genres', langs: 'Toutes langues', formats: 'Tous formats', version: 'VO & VF' };
+const MCHIP_ICON = {
+  zone: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7" /><path d="M12 2.5v4M12 17.5v4M2.5 12h4M17.5 12h4" /></svg>',
+  hours: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" /><path d="M12 7v5.5l3.5 2" /></svg>',
+  cards: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12.5" rx="2" /><path d="M3 10h18M6.5 15h4" /></svg>', // affiché seulement si une carte est choisie
+};
+const hShort = (h) => (h >= 24 ? 'minuit' : `${Math.floor(h)}h${h % 1 ? '30' : ''}`); // 24 h s'écrit toujours « minuit »
+const hoursShort = () => { const [a, b] = hoursRange(); return `${hShort(a)}-${hShort(b)}`; }; // ex. « 12h-20h30 »
+function mchipLabel(key) {
+  if (!isActive(key)) return MCHIP_NONE[key];
+  const f = FILTERS[key];
+  if (key === 'zone') return state.zone === '@near' ? fmtDistance(state.radius) : f.short(state.zone);
+  if (key === 'hours') return hoursShort();
+  if (key === 'cards') return CARDS.filter((c) => state.cards.has(c.id)).map((c) => c.short || c.label).join(', '); // version courte : « UGC, CIP »
+  if (f.single) { const o = f.options().find((x) => Array.isArray(x) && x[0] === f.value()); return o ? o[1] : f.value(); }
+  const labels = [...new Set(f.options().filter((o) => Array.isArray(o) && state[key].has(o[0])).map((o) => o[1]))];
+  return labels.length === 1 ? labels[0] : `${labels.length} ${f.plural || f.label.toLowerCase()}`;
+}
+function renderMChips() {
+  const box = $('#mchips');
+  if (!box) return;
+  if (!box.childElementCount) {
+    box.innerHTML =
+      // Tout réinitialiser : visible dès qu'un filtre est choisi
+      '<button class="mclear" type="button" title="Réinitialiser tous les filtres" aria-label="Réinitialiser tous les filtres" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" /></svg></button>' +
+      MCHIPS.map((k) => `<button class="chip mchip" data-f="${k}" type="button">${MCHIP_ICON[k] || ''}<span></span></button>`).join('') +
+      // Téléchargement du PDF, après les filtres
+      '<button class="mpdf" type="button" data-f="pdf" title="Exporter le programme filtré en PDF"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14" /></svg><span>PDF</span></button>';
+    box.querySelector('.mpdf').onclick = (e) => { e.stopPropagation(); openPop('pdf', e.currentTarget); };
+    box.querySelector('.mclear').onclick = (e) => {
+      e.stopPropagation();
+      for (const k of MCHIPS) {
+        if (!isActive(k)) continue;
+        const f = FILTERS[k];
+        if (f.single) f.set(f.def); else { state[k].clear(); f.set?.(); }
+      }
+      render();
+    };
+  }
+  box.querySelector('.mclear').hidden = !MCHIPS.some((k) => !state.hiddenControls.has(k) && isActive(k));
+  box.querySelector('.mpdf').hidden = state.hiddenControls.has('pdf');
+  for (const b of box.querySelectorAll('.mchip')) {
+    const k = b.dataset.f;
+    b.hidden = state.hiddenControls.has(k === 'version' ? 'version' : k);
+    b.classList.toggle('active', isActive(k));
+    b.querySelector('span').textContent = mchipLabel(k);
+  }
+}
+// Les jours passent dans la barre du bas sur mobile, et reviennent dans l'en-tête sur ordinateur
+const MOBILE = matchMedia('(max-width: 860px)');
+function placeDays() {
+  const days = $('#days');
+  if (MOBILE.matches) { if (days.parentElement !== $('#mbar')) $('#mbar').append(days); }
+  else if (days.parentElement !== $('.top')) $('.top').append(days);
+}
 
 function chipText(key) {
   const f = FILTERS[key];
@@ -312,10 +360,14 @@ const isActive = (key) => {
 };
 
 let popKey = null;
-function openPop(key, chip, animate = true) {
-  const pop = $('#pop');
-  if (popKey === key) return closePop(true);
-  popKey = key;
+let popChip = null; // pastille qui a ouvert le menu
+// Pastille d'un filtre à utiliser pour (ré)ouvrir son menu : celle de la barre mobile si elle est visible
+function chipFor(key) {
+  const m = document.querySelector(`#mchips [data-f="${key}"]`);
+  return m && m.offsetParent ? m : document.querySelector(`.sidebar .chip[data-f="${key}"]`);
+}
+// Contenu d'un menu de filtre ; mode : 'inline' (colonne), 'above' (barre du bas, mobile) ou 'float'
+function popHTML(key, mode) {
   const f = FILTERS[key];
   const opts = f.options();
   const seen = new Set();
@@ -328,38 +380,165 @@ function openPop(key, chip, animate = true) {
       const dup = seen.has(v);
       seen.add(v);
       const on = f.single ? f.value() === v : state[key].has(v);
-      return `<li><label class="pop-opt${dup ? ' dup' : ''}" data-q="${esc(fold(label + ' ' + (hint || '')))}">
+      // Cinémas : une étoile pour mettre le cinéma dans « Mes favoris », en tête de liste
+      const star = key === 'cinemas'
+        ? `<button class="pop-star${state.favs.has(v) ? ' on' : ''}" type="button" data-action="star" data-id="${esc(v)}" aria-pressed="${state.favs.has(v)}" aria-label="${state.favs.has(v) ? 'Retirer des favoris' : 'Ajouter aux favoris'}">${state.favs.has(v) ? '★' : '☆'}</button>`
+        : '';
+      return `<li${star ? ' class="has-star"' : ''}><label class="pop-opt${dup ? ' dup' : ''}" data-q="${esc(fold(label + ' ' + (hint || '')))}">
         <input type="${f.single ? 'radio' : 'checkbox'}" name="pop-${key}" value="${esc(v)}" ${on ? 'checked' : ''} />
-        <span>${esc(label)}</span></label></li>`;
+        <span>${esc(label)}</span></label>${star}</li>`;
     })
     .join('');
-  pop.innerHTML =
+  return (
     // Dans la colonne de filtres, le bouton porte déjà le nom du filtre, et sa croix efface la sélection : pas d'en-tête
-    (chip.closest('.sidebar')
+    (mode === 'inline'
       ? ''
-      : `<div class="pop-head"><b>${esc(f.label)}</b>${f.single ? '' : '<button class="link" data-action="clear">Effacer</button>'}</div>`) +
+      : mode === 'above'
+        ? `<div class="pop-head"><span class="pop-title"><b>${esc(f.label)}</b>${f.note ? `<small class="pop-head-note">${esc(f.note)}</small>` : ''}${key === 'hours' ? `<small class="pop-head-note pop-hours-val">${hoursShort()}</small>` : ''}</span><span class="pop-head-act">${isActive(key) ? '<button class="link" data-action="reset">Réinitialiser</button>' : ''}<button class="pop-x" data-action="close" aria-label="Fermer">✕</button></span></div>`
+        : `<div class="pop-head"><b>${esc(f.label)}</b>${f.single ? '' : '<button class="link" data-action="clear">Effacer</button>'}</div>`) +
     (key === 'zone' ? nearBlock() : '') +
     (key === 'hours' ? hoursBlock() : '') +
+    (key === 'pdf' ? pdfBlock() : '') +
     (f.search ? `<input class="pop-search" type="search" placeholder="Rechercher…" />` : '') +
-    (f.note ? `<p class="pop-note">${esc(f.note)}</p>` : '') +
-    (rows ? `<ul class="pop-list">${rows}</ul>` : '');
+    (f.note && mode !== 'above' ? `<p class="pop-note">${esc(f.note)}</p>` : '') + // mobile : la note est dans l'en-tête
+    (rows ? `<ul class="pop-list${key === 'zone' ? ' pop-list-row' : key === 'version' ? ' pop-list-pills' : ''}">${rows}</ul>` : '')
+  );
+}
+function openPop(key, chip, animate = true) {
+  if (popKey === key) return closePop(true);
+  popKey = key;
+  const pop = $('#pop');
+  const inline = !!chip.closest('.sidebar');
+  const above = !inline && !!chip.closest('#mbar');
+  pop.innerHTML = popHTML(key, inline ? 'inline' : above ? 'above' : 'float');
   pop.hidden = false;
   pop.style.height = pop.style.overflow = pop.style.transition = pop.style.minHeight = ''; // annule une animation en cours
-  const inline = !!chip.closest('.sidebar');
+  popChip = chip;
   pop.classList.toggle('inline', inline);
+  pop.classList.toggle('above', above);
+  pop.classList.toggle('pop-pdf', key === 'pdf'); // fenêtre PDF : blanche, comme son bouton
   if (inline) {
     (chip.closest('.chip-wrap') || chip).after(pop);
     pop.style.left = pop.style.top = '';
   } else {
     document.body.append(pop);
-    const r = chip.getBoundingClientRect();
-    const left = Math.min(r.left, window.innerWidth - pop.offsetWidth - 12);
-    pop.style.left = Math.max(12, left) + 'px';
-    pop.style.top = r.bottom + 6 + 'px';
+    if (above) {
+      // Au-dessus des pastilles, sur toute la largeur
+      // Les pastilles s'effacent : le menu prend leur place, 8 px au-dessus des jours
+      pop.style.left = ''; pop.style.top = 'auto';
+      pop.style.bottom = window.innerHeight - $('#mbar .days').getBoundingClientRect().top + 8 + 'px';
+    } else {
+      const r = chip.getBoundingClientRect();
+      const left = Math.min(r.left, window.innerWidth - pop.offsetWidth - 12);
+      pop.style.left = Math.max(12, left) + 'px';
+      pop.style.top = r.bottom + 6 + 'px';
+      pop.style.bottom = '';
+    }
   }
   for (const c of document.querySelectorAll('.chip')) c.classList.toggle('open', c === chip);
   if (inline && animate) slide(pop, 'open');
-  pop.querySelector('.pop-search')?.focus({ preventScroll: true });
+  document.body.classList.toggle('mpop-open', above);
+  renderGhosts(above ? key : null);
+  // Menu du bas (mobile) : chaque pastille s'agrandit jusqu'à la taille de son menu
+  for (const el of popCards()) el.getAnimations({ subtree: true }).forEach((x) => x.cancel()); // une fermeture en cours s'arrête net
+  if (above && animate && !reducedMotion()) for (const el of popCards()) if (!el.dataset.side?.endsWith('2')) morph(el, el === pop ? key : el.dataset.key, true);
+  if (!above) pop.querySelector('.pop-search')?.focus({ preventScroll: true }); // mobile : pas de clavier imposé
+}
+// Mobile : carrousel des menus — le filtre précédent et le suivant dépassent de 16 px de chaque côté
+const visibleMChips = () => [...document.querySelectorAll('#mchips .mchip:not([hidden])')].map((b) => b.dataset.f);
+function ghost(side) {
+  let g = document.querySelector(`.pop-ghost[data-side="${side}"]`);
+  if (!g) {
+    g = document.createElement('div');
+    g.className = 'pop above pop-ghost';
+    g.dataset.side = side;
+    g.hidden = true;
+    g.addEventListener('click', (e) => { e.stopPropagation(); if (g.dataset.key) switchPop(side.startsWith('next') ? 1 : -1); });
+    document.body.append(g);
+  }
+  return g;
+}
+function renderGhosts(key) {
+  const keys = visibleMChips();
+  const i = keys.indexOf(key);
+  // prev2 / next2 : hors de l'écran, prêts à entrer pendant un glissement (sinon ils apparaîtraient d'un coup au bord)
+  for (const [side, d] of [['prev2', -2], ['prev', -1], ['next', 1], ['next2', 2]]) {
+    const g = ghost(side);
+    const k = key && i >= 0 ? keys[i + d] : null;
+    g.getAnimations().forEach((x) => x.cancel());
+    g.style.transform = '';
+    g.hidden = !k;
+    g.dataset.key = k || '';
+    if (!k) continue;
+    g.innerHTML = `<div inert>${popHTML(k, 'above')}</div>`; // aperçu : pas cliquable à l'intérieur
+    g.style.bottom = $('#pop').style.bottom;
+  }
+}
+const popCards = () => [$('#pop'), ...document.querySelectorAll('.pop-ghost:not([hidden])')];
+// Pastille <-> menu : le menu part de la taille et de la place de sa pastille (ou y revient) ; son contenu apparaît à la fin
+const MORPH_MS = 320;
+let morphFrom = ''; // fermeture par glissement : le rétrécissement part de là où le doigt a laissé le menu
+function morph(el, key, open, done) {
+  const chip = document.querySelector(`#mchips [data-f="${key}"]`);
+  if (!chip) return done?.();
+  const a = chip.getBoundingClientRect(), b = el.getBoundingClientRect();
+  if (!b.width || !b.height) return done?.();
+  const white = key === 'pdf'; // le bouton PDF est blanc : sa fenêtre aussi
+  const pill = { transformOrigin: '0 0', transform: `translate(${a.left - b.left}px, ${a.top - b.top}px) scale(${a.width / b.width}, ${a.height / b.height})`, background: white ? 'rgba(255, 255, 255, .7)' : 'rgba(40, 40, 40, .95)' };
+  const full = { transformOrigin: '0 0', transform: 'none', background: white ? '#fff' : '#000' };
+  const opts = { duration: open ? MORPH_MS : MORPH_MS - 60, easing: open ? 'cubic-bezier(.2, .8, .2, 1)' : 'cubic-bezier(.4, 0, .2, 1)' };
+  const start = !open && morphFrom ? { ...full, transform: morphFrom } : full;
+  el.animate(open ? [pill, full] : [start, pill], opts).onfinish = () => done?.();
+  // contenu : invisible pendant la déformation
+  for (const c of el.children) c.animate(open ? [{ opacity: 0 }, { opacity: 0, offset: .55 }, { opacity: 1 }] : [{ opacity: 1 }, { opacity: 0, offset: .3 }, { opacity: 0 }], opts);
+}
+// Passe au filtre voisin (dir = 1 : suivant) en faisant glisser tout le carrousel.
+// from = décalage de départ (doigt), v = vitesse du doigt en px/ms : la fin du geste garde son élan
+function switchPop(dir, from = 0, v = 0) {
+  const keys = visibleMChips();
+  const next = keys[keys.indexOf(popKey) + dir];
+  if (!next) return;
+  const step = window.innerWidth - 40; // largeur d'un menu + 8 px d'écart
+  const rest = Math.abs(-dir * step - from);
+  const duration = Math.round(Math.min(320, Math.max(170, Math.abs(v) > 0.2 ? (rest / Math.abs(v)) * 1.6 : 280)));
+  const cards = popCards();
+  let done = 0;
+  for (const el of cards) {
+    el.style.transform = '';
+    el.animate([{ transform: `translateX(${from}px)` }, { transform: `translateX(${-dir * step}px)` }], { duration, easing: 'cubic-bezier(.22, .8, .3, 1)', fill: 'forwards' })
+      .onfinish = () => { if (++done === cards.length) shiftCarousel(dir, next); };
+  }
+}
+// Fin du glissement : on déplace les contenus d'un cran (sans les redessiner, pour rester fluide) ;
+// seul le menu qui arrive hors de l'écran, à l'autre bout, est dessiné, juste après
+function shiftCarousel(dir, next) {
+  const pop = $('#pop');
+  const sides = ['prev2', 'prev', null, 'next', 'next2'];
+  const slots = sides.map((sd) => (sd ? ghost(sd) : pop));
+  const nodes = slots.map((el) => (el === pop ? [...pop.childNodes] : el.hidden || !el.dataset.key ? null : [...el.firstElementChild.childNodes]));
+  const keys = visibleMChips(), at = keys.indexOf(next);
+  const todo = [];
+  slots.forEach((el, j) => {
+    const k = keys[at + j - 2] || null;
+    const src = nodes[j + dir];
+    el.getAnimations({ subtree: true }).forEach((x) => x.cancel());
+    el.style.transform = '';
+    if (el === pop) { pop.replaceChildren(...src); return; } // le voisin devient le menu central, à la même place
+    el.dataset.key = k || '';
+    el.hidden = !k;
+    if (!k) return;
+    el.style.bottom = pop.style.bottom;
+    const box = document.createElement('div');
+    box.inert = true;
+    if (src) box.append(...src); else todo.push([box, k]);
+    el.replaceChildren(box);
+  });
+  popKey = next;
+  popChip = chipFor(next);
+  for (const c of document.querySelectorAll('.chip')) c.classList.toggle('open', c === popChip);
+  const row = $('#mchips'), r = popChip.getBoundingClientRect(), rr = row.getBoundingClientRect();
+  if (r.left < rr.left || r.right > rr.right) row.scrollLeft += r.left - rr.left - 8; // la pastille reste en vue
+  if (todo.length) requestAnimationFrame(() => { for (const [box, k] of todo) box.innerHTML = popHTML(k, 'above'); });
 }
 // Curseur des heures : les deux poignées ne se croisent pas (écart minimal de 30 min)
 let hoursTimer;
@@ -373,6 +552,9 @@ function onHoursInput(root, target) {
     ia.value = a; ib.value = b;
   }
   state.hours = hoursValue(a, b);
+  syncPopReset();
+  const val = $('#pop .pop-hours-val'); // menu du bas : la plage choisie s'affiche à côté du titre pendant le glissement
+  if (val) val.textContent = hoursShort();
   const pct = (h) => ((h - H_MIN) / (H_MAX - H_MIN)) * 100;
   const box = root.querySelector('.dual-range');
   box.style.setProperty('--a', pct(a) + '%'); box.style.setProperty('--b', pct(b) + '%');
@@ -406,13 +588,52 @@ const sliderToRadius = (v) => {
 };
 const radiusToSlider = (d) => Math.round(STEPS * Math.sqrt(Math.max(0, d - R_MIN) / (R_MAX - R_MIN)));
 let nearResults = [], nearMsg = '';
+// Champ du filtre Lieu : « 18 », « 18e », « 18, 20 » = arrondissements ; sinon les villes dont le nom correspond.
+// Une zone de plusieurs arrondissements s'écrit « Paris 18e|Paris 20e ».
+const arrName = (n) => `Paris ${n}${n === 1 ? 'er' : 'e'}`;
+const areaLabel = (z) => (z.includes('|') ? 'Paris ' + z.split('|').map((a) => a.slice(6)).join(', ') : z);
+function areaMatches(q) {
+  const f = fold(q).replace(/arr(ondissement)?s?\.?/g, ' ').trim();
+  const nums = f.replace(/\bet\b/g, ' ').split(/[\s,;/&+]+/).filter(Boolean);
+  if (nums.length && nums.every((x) => /^\d{1,2}(e|er|eme)?$/.test(x))) {
+    const ns = [...new Set(nums.map((x) => parseInt(x)))].filter((n) => n >= 1 && n <= 20);
+    if (!ns.length || ns.length !== nums.length) return [];
+    return [ns.map(arrName).join('|')];
+  }
+  if (f.length < 2) return [];
+  const cities = [...new Set(Object.values(P.theaters).map((t) => t.area))].filter((a) => !a.startsWith('Paris '));
+  const hit = cities.filter((c) => fold(c).includes(f));
+  return hit.sort((a, b) => fold(b).startsWith(f) - fold(a).startsWith(f) || a.localeCompare(b, 'fr')).slice(0, 5);
+}
+// Champ du Lieu : affiche l'adresse, l'arrondissement ou la ville choisis (pas « Ma position », signalée par son bouton)
+function addrValue() {
+  if (state.zone === '@near') return state.geo && state.geo.label !== 'Ma position' ? state.geo.label : '';
+  if (!state.zone || state.zone.startsWith('@')) return '';
+  return state.zone.startsWith('Paris ') ? state.zone.split('|').map((x) => x.slice(6)).join(', ') : state.zone;
+}
+// Fenêtre PDF (mobile) : ce qui sera exporté, et le bouton qui lance le téléchargement
+function pdfBlock() {
+  const fmtDay = (d) => new Date(d + 'T12:00:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+  const when = state.date === 'week' ? `du ${fmtDay(P.dates[0])} au ${fmtDay(P.dates.at(-1))}` : `le ${fmtDay(state.date)}`;
+  const active = MCHIPS.filter((k) => !state.hiddenControls.has(k) && isActive(k));
+  const filters = active.length
+    ? `<ul class="pdf-filters">${active.map((k) => `<li><span>${esc(FILTERS[k].label)}</span>${esc(mchipLabel(k))}</li>`).join('')}</ul>`
+    : '<p class="pdf-none">Sans filtre : toutes les séances.</p>';
+  const n = current?.shows.length || 0;
+  return `<div class="pdf-box">
+    <p class="pdf-lead">Tout le programme ${esc(when)}${active.length ? ', avec ces filtres :' : '.'}</p>
+    ${filters}
+    <p class="pdf-count">${n ? `${n} séance${n > 1 ? 's' : ''}, compilées dans un PDF.` : 'Aucune séance à exporter avec ces filtres.'}</p>
+    <button class="pdf-go" type="button" data-action="pdf-go"${n ? '' : ' disabled'}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14" /></svg>Télécharger le PDF</button>
+  </div>`;
+}
 function nearBlock() {
   const on = state.zone === '@near';
   return `<div class="pop-near${on ? ' on' : ''}">
-    <p class="pop-near-title">Autour de : <b>${state.geo ? esc(state.geo.label) : 'aucun point'}</b></p>
+    <p class="pop-near-title${state.geo ? '' : ' none'}"><span class="pop-near-lead">Autour de : </span><b>${state.geo ? esc(state.geo.label) : 'aucun point'}</b></p>
     <div class="pop-near-row">
-      <button class="btn" data-action="locate">Ma position</button>
-      <div class="pop-addr-wrap"><input class="pop-addr" type="search" placeholder="ou une adresse…" autocomplete="off" /><ul class="suggest pop-addr-list" hidden></ul></div>
+      <button class="btn locate-btn${on && state.geo?.label === 'Ma position' ? ' on' : ''}" data-action="locate">Ma position</button>
+      <div class="pop-addr-wrap"><input class="pop-addr" type="search" placeholder="adresse, arrondissement, ville…" autocomplete="off" value="${esc(addrValue())}" /><ul class="suggest pop-addr-list" hidden></ul></div>
     </div>
     <div class="pop-range">
       <input type="range" class="pop-radius-range" min="0" max="${STEPS}" step="1" value="${radiusToSlider(state.radius)}" aria-label="Distance" ${state.geo ? '' : 'disabled title="Choisissez d’abord un point"'} />
@@ -422,11 +643,11 @@ function nearBlock() {
     ${nearMsg ? `<p class="pop-note">${esc(nearMsg)}</p>` : ''}
   </div>`;
 }
+const isAbove = () => popKey && $('#pop').classList.contains('above');
 function reopenPop(key) {
-  const chip = document.querySelector(`.chip[data-f="${key}"]`);
   closePop();
   render();
-  openPop(key, chip, false); // réaffichage : pas d'animation
+  openPop(key, chipFor(key), false); // réaffichage : pas d'animation
 }
 function useNear(geo) {
   if (geo) { state.geo = geo; state.selected = null; store.set('geo', geo); }
@@ -435,13 +656,159 @@ function useNear(geo) {
   reopenPop('zone');
 }
 
+// Mobile : passage Liste <-> Carte en rotation 3D. La liste et la carte sont deux faces voisines d'un même cube
+// (la carte à droite) : les deux faces, collées par leur arête, tournent ensemble.
+// On photographie la vue de départ (copie de l'écran), on affiche la nouvelle vue, on la photographie aussi,
+// puis on fait tourner les deux copies ; la vraie page réapparaît à la fin.
+let turning = false;
+function snapFace() {
+  const el = $('#results');
+  const face = document.createElement('div');
+  face.className = 'cube-face';
+  const copy = el.cloneNode(true); // garde son id quelques instants : la mise en page de la carte en dépend (la vraie page reste la première trouvée)
+  const r = el.getBoundingClientRect();
+  Object.assign(copy.style, { position: 'absolute', left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', margin: 0, visibility: 'visible' });
+  // le fond de carte est dessiné en WebGL : une copie de page ne le reprend pas, on recopie son image
+  const src = el.querySelectorAll('canvas'), dst = copy.querySelectorAll('canvas');
+  src.forEach((c, i) => {
+    try { dst[i].width = c.width; dst[i].height = c.height; dst[i].getContext('2d').drawImage(c, 0, 0); } catch { /* image indisponible : fond uni */ }
+  });
+  face.append(copy);
+  return face;
+}
+// Face de la carte tant qu'elle n'a jamais été chargée : un fond gris à sa place et quelques lignes en dessous
+function mapPlaceholderFace() {
+  const face = document.createElement('div');
+  face.className = 'cube-face';
+  const top = $('#results').getBoundingClientRect().top;
+  const rows = Array.from({ length: 8 }, () => '<div class="ph-row"><i></i><i></i></div>').join('');
+  face.innerHTML = `<div class="ph" style="top:${top}px"><div class="ph-map"></div>${rows}</div>`;
+  return face;
+}
+// Rotation pilotable : beginTurn met le cube en place (vue de départ devant, nouvelle vue sur la face voisine),
+// set(p) le fait tourner (p de 0 à 1, au doigt), end(true) termine le quart de tour, end(false) le ramène.
+// Position de défilement de chaque vue (liste, carte), retrouvée quand on y revient.
+// On retient l'élément en haut de l'écran et son décalage, pas seulement la hauteur de défilement : la liste
+// redessinée estime d'abord la hauteur des films hors écran, une position brute retomberait un peu à côté.
+const viewScroll = { films: { y: 0 }, map: { y: 0 } };
+function saveScroll(view = state.view) {
+  const top = ($('.top')?.getBoundingClientRect().bottom || 0) + 1;
+  const item = [...document.querySelectorAll('#results .item')].find((el) => el.getBoundingClientRect().bottom > top);
+  viewScroll[view] = { y: Math.max(0, scrollY), key: item?.dataset.key, off: item ? item.getBoundingClientRect().top + Math.min(0, scrollY) : 0 }; // pas de position « élastique » négative
+}
+function restoreScroll(view = state.view) {
+  const v = viewScroll[view];
+  scrollTo(0, v.y);
+  const fix = () => {
+    const el = v.key && document.querySelector(`#results .item[data-key="${CSS.escape(v.key)}"]`);
+    if (el) { const d = el.getBoundingClientRect().top - v.off; if (Math.abs(d) > 0.5) scrollBy(0, d); }
+  };
+  fix();
+  requestAnimationFrame(() => { fix(); requestAnimationFrame(fix); }); // une fois les hauteurs réelles connues
+}
+function showView(to) {
+  saveScroll();
+  state.view = to;
+  render();
+  restoreScroll(to);
+}
+// dir : sens de rotation, -1 = le cube tourne vers la gauche (la face suivante arrive par la droite), 1 = vers la droite.
+// En boucle : la liste et la carte sont sur des faces opposées deux à deux, on passe de l'une à l'autre dans les deux sens.
+function beginTurn(to, dir = to === 'map' ? -1 : 1) {
+  if (to === state.view || turning || reducedMotion()) return null;
+  turning = true;
+  const toMap = to === 'map';
+  const prevView = state.view;
+  const prevScroll = scrollY;
+  const res = $('#results');
+  const from = snapFace();
+  // la copie de la vue de départ couvre l'écran tout de suite : la nouvelle vue se prépare derrière, sans se montrer
+  const cube = document.createElement('div');
+  cube.className = 'cube';
+  cube.append(from);
+  document.body.append(cube);
+  // Première fois vers la carte : pas d'attente, un gabarit gris ; la vraie carte ne se charge qu'une fois le tour fini
+  const firstMap = toMap && !cineMap?.loaded();
+  const half = innerWidth / 2;
+  const tf = (a) => `translateZ(${-half}px) rotateY(${a}deg) translateZ(${half}px)`; // 0 = de face
+  const sign = dir;
+  let next = null, cur = 0, ended = false;
+  const apply = (deg) => {
+    cur = deg;
+    from.style.transform = tf(sign * deg);
+    if (next) next.style.transform = tf(-sign * (90 - deg));
+  };
+  // la face qui arrive est beige d'emblée ; seul son contenu apparaît en fondu (0,5 s)
+  const addNext = (face) => {
+    next = face; cube.append(next); apply(cur);
+    for (const c of next.children) c.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 500, easing: 'ease-out' });
+  };
+  apply(0);
+  // la page remonte tout de suite, derrière le cube : pas de saut à la fin (barre d'adresse de Safari comprise)
+  if (firstMap) { saveScroll(); scrollTo(0, 0); addNext(mapPlaceholderFace()); }
+  else {
+    showView(to);
+    // la carte déjà chargée a besoin d'un instant pour se redessiner : on la photographie dès qu'elle est prête
+    const t0 = performance.now();
+    const ready = () => !toMap || (cineMap?.loaded() && performance.now() - t0 > 30) || performance.now() - t0 > 450;
+    const wait = () => (ended ? 0 : ready() ? (addNext(snapFace()), res.style.visibility = 'hidden') : requestAnimationFrame(wait));
+    requestAnimationFrame(wait);
+  }
+  if (firstMap) res.style.visibility = 'hidden';
+  const done = (commit) => {
+    if (commit && firstMap) { state.view = to; render(); scrollTo(0, 0); } // la vraie carte arrive maintenant, et se charge
+    if (!commit && firstMap) scrollTo(0, prevScroll); // geste annulé : la liste reprend sa place
+    if (!commit && !firstMap) { state.view = prevView; render(); restoreScroll(prevView); } // geste annulé : tout reprend sa place
+    if (commit && !firstMap) restoreScroll(to); // la vraie page réapparaît : on recale sur le même élément qu'avant
+    res.style.visibility = '';
+    cube.remove();
+    turning = false;
+  };
+  return {
+    set: (p) => apply(90 * Math.max(0, Math.min(1, p))),
+    end: (commit, v = 0) => {
+      // la fin du geste garde son élan : plus le doigt allait vite, plus le quart de tour se termine vite
+      const target = commit ? 90 : 0, rest = Math.abs(target - cur);
+      const speed = Math.abs(v) * 90 / innerWidth; // degrés par ms
+      const duration = Math.round(Math.max(140, Math.min(480, speed > 0.05 ? rest / speed * 1.5 : rest * 5.5)));
+      const step = () => { // attend la face d'arrivée si elle n'est pas encore prête
+        if (!next && commit) return requestAnimationFrame(step);
+        ended = true;
+        const opts = { duration, easing: 'cubic-bezier(.25, .7, .3, 1)', fill: 'forwards' };
+        const a0 = cur;
+        from.animate([{ transform: tf(sign * a0) }, { transform: tf(sign * target) }], opts);
+        const last = next
+          ? next.animate([{ transform: tf(-sign * (90 - a0)) }, { transform: tf(-sign * (90 - target)) }], opts)
+          : from.getAnimations()[0];
+        last.onfinish = () => done(commit);
+      };
+      step();
+    },
+  };
+}
+function turnView(to) {
+  if (to === state.view || turning) return;
+  const t = beginTurn(to);
+  if (!t) return showView(to);
+  t.end(true);
+}
 function closePop(animate = false) {
+  const closingKey = popKey;
   popKey = null;
   for (const c of document.querySelectorAll('.chip')) c.classList.remove('open');
+  document.body.classList.remove('mpop-open');
+  // menus du bas (mobile) : chacun se rétrécit jusqu'à sa pastille
+  for (const g of document.querySelectorAll('.pop-ghost:not([hidden])')) {
+    if (reducedMotion() || g.dataset.side.endsWith('2')) { g.hidden = true; continue; }
+    morph(g, g.dataset.key, false, () => { if (popKey === null) g.hidden = true; });
+  }
   const pop = $('#pop');
   if (animate && pop.classList.contains('inline') && !pop.hidden) {
     // se replie en glissant, puis se masque (sauf si un autre filtre a été ouvert entre-temps)
     slide(pop, 'close', () => { if (popKey === null) pop.hidden = true; });
+  } else if (pop.classList.contains('above') && !pop.hidden && !reducedMotion() && closingKey) {
+    // menu du bas (mobile) : l'inverse de l'ouverture, se rétrécit jusqu'à sa pastille ; une réouverture l'annule
+    morph(pop, closingKey, false, () => { if (popKey === null) pop.hidden = true; });
   } else pop.hidden = true;
 }
 
@@ -561,6 +928,7 @@ function bindControls() {
     $(sel).addEventListener('click', (e) => {
       const b = e.target.closest(`[data-${attr}]`);
       if (!b) return;
+      if (key === 'view' && MOBILE.matches) return turnView(b.dataset.view);
       state[key] = b.dataset[attr];
       if (key === 'version') store.set('version', state.version);
       render();
@@ -568,6 +936,125 @@ function bindControls() {
   seg('#view', 'view', 'view');
   seg('#version', 'version', 'v');
   seg('#days', 'date', 'date');
+
+  // Mobile : le cube tourne en boucle — glisser vers la gauche ou la droite passe de la liste à la carte et inversement,
+  // dans le sens du doigt (sur la carte, hors de la carte elle-même, qui se déplace au doigt).
+  // Le cube suit le doigt : plus on glisse, plus il tourne ; au lâcher, il finit le quart de tour ou revient.
+  {
+    let g = null;
+    document.addEventListener('touchstart', (e) => {
+      g = null;
+      if (!MOBILE.matches || popKey || turning || e.touches.length !== 1 || state.hiddenControls.has('view')) return;
+      const t = e.touches[0];
+      if (t.clientX < 24 || t.clientX > innerWidth - 24) return; // bords : gestes « page précédente / suivante » du navigateur
+      if (!e.target.closest('main') || e.target.closest('input, .show-list, .days, .mchips, #mbar, .pop, [data-scroll-x], #map, .leaflet-container')) return;
+      g = { x: t.clientX, y: t.clientY, axis: null, turn: null, v: 0, lx: t.clientX, lt: performance.now() };
+      // la vue change pendant le geste : l'élément touché peut sortir de la page, ses événements ne remontent plus
+      // jusqu'au document ; on les écoute donc aussi sur lui
+      const el = e.target;
+      el.addEventListener('touchmove', move, { passive: false });
+      el.addEventListener('touchend', end, { passive: true });
+      el.addEventListener('touchcancel', end, { passive: true });
+      g.el = el;
+    }, { passive: true });
+    const move = (e) => {
+      if (!g || g.seen === e) return; // même événement reçu deux fois (élément et document)
+      g.seen = e;
+      if (!g) return;
+      const t = e.touches[0];
+      const dx = t.clientX - g.x, dy = t.clientY - g.y;
+      const now = performance.now();
+      if (now > g.lt) { g.v = 0.7 * ((t.clientX - g.lx) / (now - g.lt)) + 0.3 * g.v; g.lx = t.clientX; g.lt = now; }
+      if (!g.axis) {
+        if (Math.hypot(dx, dy) < 10) return;
+        if (Math.abs(dy) > Math.abs(dx)) { g = null; return; } // défilement vertical : on laisse faire
+        const to = state.view === 'films' ? 'map' : 'films';
+        g.axis = 'x';
+        g.to = to;
+        g.dir = Math.sign(dx);
+        g.turn = beginTurn(to, g.dir);
+        if (!g.turn) { g = null; return; }
+      }
+      e.preventDefault();
+      g.turn.set(Math.max(0, dx * g.dir) / (innerWidth * 0.85)); // revenir en arrière ramène le cube
+    };
+    document.addEventListener('touchmove', move, { passive: false });
+    const end = (e) => {
+      if (g?.el) for (const [t, f] of [['touchmove', move], ['touchend', end], ['touchcancel', end]]) g.el.removeEventListener(t, f);
+      if (!g?.turn) { g = null; return; }
+      const dx = (e.changedTouches?.[0]?.clientX ?? g.lx) - g.x;
+      const dir = g.dir;
+      const p = Math.max(0, dx * dir) / (innerWidth * 0.85);
+      const flick = Math.sign(g.v) === dir && Math.abs(g.v) > 0.35;
+      const back = Math.sign(g.v) === -dir && Math.abs(g.v) > 0.35;
+      g.turn.end(!back && (flick || p > 0.4), g.v);
+      g = null;
+    };
+    document.addEventListener('touchend', end, { passive: true });
+    document.addEventListener('touchcancel', end, { passive: true });
+  }
+  // Écran tactile : tout le bloc des heures sert de poignée. Un appui prend la poignée la plus proche (celle vers
+  // laquelle on glisse si elles sont au même endroit) et la fait suivre le doigt : facile même aux extrémités.
+  document.addEventListener('pointerdown', (e) => {
+    const block = e.pointerType === 'touch' && e.target.closest('.pop-hours');
+    if (!block) return;
+    const box = block.querySelector('.dual-range');
+    const [ia, ib] = box.querySelectorAll('input');
+    const root = block.closest('#pop, #hoursFilter');
+    const valueAt = (x) => {
+      const r = box.getBoundingClientRect();
+      const t = Math.max(0, Math.min(1, (x - r.left) / r.width));
+      return Math.round((H_MIN + t * (H_MAX - H_MIN)) / H_STEP) * H_STEP;
+    };
+    const v0 = valueAt(e.clientX);
+    const da = Math.abs(v0 - ia.value), db = Math.abs(v0 - ib.value);
+    let target = da < db ? ia : db < da ? ib : null;
+    const x0 = e.clientX;
+    let moved = false;
+    const put = (x) => {
+      const v = valueAt(x);
+      if (!target) { if (Math.abs(x - x0) < 4) return; target = x < x0 ? ia : ib; } // même endroit : le sens du geste choisit
+      target.value = v;
+      onHoursInput(root, target);
+    };
+    block.setPointerCapture(e.pointerId);
+    const onMove = (ev) => { moved = true; put(ev.clientX); };
+    const onUp = (ev) => {
+      if (!moved && target) put(ev.clientX); // simple appui : la poignée la plus proche vient sous le doigt
+      block.removeEventListener('pointermove', onMove);
+      block.removeEventListener('pointerup', onUp);
+      block.removeEventListener('pointercancel', onUp);
+    };
+    block.addEventListener('pointermove', onMove);
+    block.addEventListener('pointerup', onUp);
+    block.addEventListener('pointercancel', onUp);
+  });
+  // Mobile, vue carte : la carte reste en haut en défilant et se réduit de 52vh à 20vh.
+  // Fluide : la carte garde sa taille réelle, c'est son cadre (collé sous l'en-tête, CSS) qui la rogne en remontant ;
+  // on ne fait que décaler l'image de la moitié de ce qui est rogné (déplacement pris en charge par la carte graphique),
+  // pour que le centre de la carte reste au centre de la partie visible. Ni recalcul de la page, ni carte redessinée.
+  let mapCutQueued = false;
+  const mapCut = () => {
+    mapCutQueued = false;
+    const on = MOBILE.matches && state.view === 'map';
+    const cut = on ? Math.max(0, Math.min(scrollY, innerHeight * 0.32)) : 0;
+    const map = $('#map');
+    map.style.transform = cut ? `translate3d(0, ${cut / 2}px, 0)` : '';
+    // zoom et mentions restent dans la partie visible
+    for (const c of map.querySelectorAll('.leaflet-bottom')) c.style.transform = cut ? `translate3d(0, ${-cut / 2}px, 0)` : '';
+  };
+  addEventListener('scroll', () => { if (!mapCutQueued) { mapCutQueued = true; requestAnimationFrame(mapCut); } }, { passive: true });
+  window.syncMapCut = mapCut;
+  // Pas de zoom : Safari iOS ignore « user-scalable=no » pour le pincement, on bloque donc le geste lui-même
+  for (const t of ['gesturestart', 'gesturechange']) document.addEventListener(t, (e) => e.preventDefault(), { passive: false });
+  // Barre mobile : pastilles de filtre (le menu s'ouvre au-dessus) ; seuls la croix et le glissement vers le bas le referment
+  $('#mchips').addEventListener('click', (e) => {
+    const chip = e.target.closest('.mchip');
+    if (chip) { e.stopPropagation(); openPop(chip.dataset.f, chip); }
+  });
+  placeDays();
+  MOBILE.addEventListener('change', () => { closePop(); placeDays(); });
+  new ResizeObserver(([e]) => document.documentElement.style.setProperty('--mbar-h', e.target.offsetHeight + 'px')).observe($('#mbar'));
 
   // Puces de filtre
   $('#filters').addEventListener('click', (e) => {
@@ -585,6 +1072,7 @@ function bindControls() {
     const v = e.target.value;
     if (f.single) {
       f.set(v);
+      if (isAbove()) return reopenPop(popKey); // mobile : le menu reste ouvert, à jour
       closePop();
     } else {
       e.target.checked ? state[popKey].add(v) : state[popKey].delete(v);
@@ -593,6 +1081,74 @@ function bindControls() {
       f.set?.();
     }
     render();
+  });
+  // Menu du bas (mobile) : glisser vers le bas ferme ; vers la gauche / la droite fait défiler le carrousel des filtres
+  let sw = null;
+  const onStart = (e) => {
+    sw = null;
+    if (!pop.classList.contains('above') || pop.hidden || e.touches.length !== 1) return;
+    // pas sur un curseur, ni sur la ligne qui défile à l'horizontale, ni dans les propositions d'adresse
+    if (e.target.closest('input[type="range"], .pop-hours, .pop-list-row, .pop-addr-list')) return;
+    const t = e.touches[0];
+    const scroller = e.target.closest('.pop-list');
+    sw = { x: t.clientX, y: t.clientY, t: Date.now(), axis: null, dx: 0, dy: 0, v: 0, lt: performance.now(), lx: t.clientX, atTop: !scroller || scroller.scrollTop <= 0 };
+  };
+  const onMove = (e) => {
+    if (!sw) return;
+    const t = e.touches[0];
+    sw.dx = t.clientX - sw.x; sw.dy = t.clientY - sw.y;
+    const now = performance.now();
+    if (now > sw.lt) { sw.v = 0.7 * ((t.clientX - sw.lx) / (now - sw.lt)) + 0.3 * sw.v; sw.lt = now; sw.lx = t.clientX; } // vitesse lissée
+    if (!sw.axis) {
+      if (Math.hypot(sw.dx, sw.dy) < 10) return;
+      if (Math.abs(sw.dx) > Math.abs(sw.dy)) { if (!visibleMChips().includes(popKey)) { sw = null; return; } sw.axis = 'x'; } // PDF : hors du carrousel
+      else if (sw.dy > 0 && sw.atTop) sw.axis = 'y';
+      else { sw = null; return; } // défilement normal de la liste
+      for (const el of popCards()) el.getAnimations().forEach((x) => x.cancel());
+    }
+    e.preventDefault();
+    const keys = visibleMChips(), i = keys.indexOf(popKey);
+    const edge = sw.axis === 'x' && !keys[i + (sw.dx < 0 ? 1 : -1)]; // rien de ce côté : résistance
+    const tf = sw.axis === 'y' ? `translateY(${Math.max(0, sw.dy)}px)` : `translateX(${edge ? sw.dx * 0.25 : sw.dx}px)`;
+    for (const el of popCards()) el.style.transform = tf;
+  };
+  const onEnd = () => {
+    if (!sw?.axis) { sw = null; return; }
+    const { axis, dx, dy, t, v } = sw;
+    sw = null;
+    const fast = Date.now() - t < 250;
+    const cards = popCards();
+    const from = cards[0].style.transform;
+    const back = () => { for (const el of cards) { el.style.transform = ''; el.animate([{ transform: from }, { transform: 'none' }], { duration: 200, easing: 'cubic-bezier(.2, .7, .2, 1)' }); } };
+    if (axis === 'y') {
+      if (!(dy > 80 || (fast && dy > 30))) return back();
+      // même fermeture que la croix (chaque menu rétrécit jusqu'à sa pastille), en partant de la position du doigt
+      for (const el of cards) el.style.transform = '';
+      morphFrom = from;
+      closePop();
+      morphFrom = '';
+      return;
+    }
+    const dir = dx < 0 ? 1 : -1; // vers la gauche : filtre suivant
+    const keys = visibleMChips();
+    // un geste vif suffit, même court ; un geste lent doit dépasser le quart de l'écran
+    const flick = Math.abs(v) > 0.35 && Math.sign(v) === Math.sign(dx) && Math.abs(dx) > 20;
+    if (!keys[keys.indexOf(popKey) + dir] || !(flick || Math.abs(dx) > innerWidth / 4 || (fast && Math.abs(dx) > 25))) return back();
+    switchPop(dir, dx, v);
+  };
+  // Les gestes marchent aussi en partant d'un bout de menu voisin
+  for (const el of [pop, ghost('prev2'), ghost('prev'), ghost('next'), ghost('next2')]) {
+    el.addEventListener('touchstart', onStart, { passive: true });
+    el.addEventListener('touchmove', onMove, { passive: false });
+    el.addEventListener('touchend', onEnd);
+    el.addEventListener('touchcancel', onEnd);
+  }
+  pop.addEventListener('focusin', (e) => { if (e.target.classList.contains('pop-addr')) e.target.select(); }); // taper remplace le lieu affiché
+  // Champ du filtre Lieu : Entrée choisit la première proposition
+  pop.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || !e.target.classList.contains('pop-addr')) return;
+    e.preventDefault();
+    pop.querySelector('.pop-addr-list:not([hidden]) li')?.click();
   });
   pop.addEventListener('click', (e) => {
     const a = e.target.closest('[data-action]');
@@ -606,6 +1162,26 @@ function bindControls() {
       return reopenPop('zone');
     }
     if (a.dataset.action === 'addr') return useNear(nearResults[a.dataset.i]);
+    if (a.dataset.action === 'pdf-go') { closePop(); return printProgramme(); }
+    if (a.dataset.action === 'star') { // cinéma favori : il monte (ou quitte) le groupe « Mes favoris » ; la liste garde sa position
+      const id = a.dataset.id;
+      state.favs.has(id) ? state.favs.delete(id) : state.favs.add(id);
+      store.set('favs', [...state.favs]);
+      const list = pop.querySelector('.pop-list'), top = list?.scrollTop || 0;
+      const q = pop.querySelector('.pop-search')?.value || '';
+      reopenPop(popKey);
+      const nl = pop.querySelector('.pop-list');
+      if (nl) nl.scrollTop = top;
+      const ns = pop.querySelector('.pop-search');
+      if (ns && q) { ns.value = q; ns.dispatchEvent(new Event('input', { bubbles: true })); }
+      return;
+    }
+    if (a.dataset.action === 'area') { // arrondissement(s) ou ville tapés dans le champ
+      FILTERS.zone.set(a.dataset.z);
+      if (isAbove()) return reopenPop('zone');
+      closePop();
+      return render();
+    }
     if (a.dataset.action === 'locate') {
       if (!navigator.geolocation) { nearMsg = 'Géolocalisation indisponible dans ce navigateur.'; return reopenPop('zone'); }
       a.textContent = 'Localisation…';
@@ -617,13 +1193,19 @@ function bindControls() {
       return;
     }
     const f = FILTERS[popKey];
+    if (a.dataset.action === 'close') return closePop();
+    if (a.dataset.action === 'reset') { // barre mobile : remet ce filtre à zéro, le menu reste ouvert
+      if (f.single) f.set(f.def); else { state[popKey].clear(); f.set?.(); }
+      return reopenPop(popKey);
+    }
     if (a.dataset.action === 'clear') state[popKey].clear();
     if (a.dataset.action === 'favs') for (const id of state.favs) state[popKey].add(id);
     f.set?.();
-    const key = popKey, chip = document.querySelector(`.chip[data-f="${key}"]`);
+    const key = popKey;
+    if (isAbove()) return reopenPop(key);
     closePop();
     render();
-    openPop(key, chip);
+    openPop(key, chipFor(key));
   });
   let addrTimer, rangeTimer;
   $('#hoursFilter').addEventListener('input', (e) => {
@@ -642,6 +1224,7 @@ function bindControls() {
         FILTERS.zone.set('@near');
         for (const i of pop.querySelectorAll('input[name="pop-zone"]')) i.checked = false; // la zone devient « autour de »
       }
+      syncPopReset();
       clearTimeout(rangeTimer);
       rangeTimer = setTimeout(render, 60);
       return;
@@ -650,11 +1233,19 @@ function bindControls() {
       clearTimeout(addrTimer);
       const q = e.target.value.trim();
       const list = pop.querySelector('.pop-addr-list');
-      if (q.length < 3) { list.hidden = true; return; }
+      const areas = areaMatches(q);
+      const show = () => {
+        list.innerHTML =
+          areas.map((z) => `<li data-action="area" data-z="${esc(z)}">${esc(z.startsWith('Paris ') ? z.split('|').map((x) => x.slice(6)).join(', ') : z)}</li>`).join('') +
+          nearResults.map((r, i) => `<li data-action="addr" data-i="${i}">${esc(r.label)}</li>`).join('');
+        list.hidden = !list.children.length;
+      };
+      nearResults = [];
+      show();
+      if (q.length < 3 || areas[0]?.startsWith('Paris ')) return; // des numéros d'arrondissement : pas de recherche d'adresse
       addrTimer = setTimeout(async () => {
         try { nearResults = await searchAddress(q) /* centré sur Paris : la position enregistrée n’est jamais envoyée */; } catch { nearResults = []; }
-        list.innerHTML = nearResults.map((r, i) => `<li data-action="addr" data-i="${i}">${esc(r.label)}</li>`).join('');
-        list.hidden = !nearResults.length;
+        show();
       }, 250);
       return;
     }
@@ -663,8 +1254,15 @@ function bindControls() {
     for (const o of pop.querySelectorAll('.pop-opt')) o.parentElement.hidden = q && !o.dataset.q.includes(q);
     for (const g of pop.querySelectorAll('.pop-group')) g.hidden = !!q;
   });
-  document.addEventListener('click', () => popKey && closePop());
-  window.addEventListener('resize', () => popKey && !$('#pop').classList.contains('inline') && closePop());
+  document.addEventListener('click', () => popKey && !isAbove() && closePop()); // mobile : un appui à côté ne ferme pas
+  let lastW = innerWidth;
+  window.addEventListener('resize', () => {
+    const wChanged = innerWidth !== lastW;
+    lastW = innerWidth;
+    if (!popKey || $('#pop').classList.contains('inline')) return;
+    if (isAbove() && !wChanged) return; // mobile : le clavier qui s'ouvre ne ferme pas le menu
+    closePop();
+  });
   // Colonne de filtres sur mobile
   const setFiltersOpen = (open) => {
     document.body.classList.toggle('filters-open', open);
@@ -833,7 +1431,7 @@ function inZone(t) {
   if (z === '@paris') return t.area.startsWith('Paris ');
   if (z === '@banlieue') return t.dept !== '75';
   if (/^@9\d$/.test(z)) return t.dept === z.slice(1);
-  return t.area === z;
+  return z.split('|').includes(t.area);
 }
 
 const refDate = () => (state.date === 'week' ? parisNow().date : state.date);
@@ -924,9 +1522,40 @@ function resetControl(key) {
 }
 
 let renderedView = null;
+// Menu du bas : « Réinitialiser » apparaît dès que le filtre s'écarte de sa valeur de départ (et disparaît s'il y revient)
+function syncPopReset() {
+  const act = popKey && $('#pop').classList.contains('above') && $('#pop .pop-head-act');
+  if (!act) return;
+  const btn = act.querySelector('[data-action="reset"]');
+  const on = isActive(popKey);
+  if (on && !btn) act.insertAdjacentHTML('afterbegin', '<button class="link" data-action="reset">Réinitialiser</button>');
+  else if (!on && btn) btn.remove();
+}
+// Mobile : le jour choisi est marqué par un rectangle noir qui glisse derrière les jours
+function placeDayInd() {
+  const days = $('#days');
+  let ind = days.querySelector('.day-ind');
+  if (!ind) {
+    ind = document.createElement('span');
+    ind.className = 'day-ind';
+    ind.setAttribute('aria-hidden', 'true');
+    days.prepend(ind);
+    ind.dataset.fresh = '1';
+  }
+  const on = days.querySelector('button.on');
+  if (!on || !MOBILE.matches) { ind.hidden = true; return; }
+  const fresh = ind.dataset.fresh || ind.hidden;
+  ind.hidden = false;
+  delete ind.dataset.fresh;
+  if (fresh) ind.style.transition = 'none'; // première fois : directement en place
+  ind.style.width = on.offsetWidth + 'px';
+  ind.style.transform = `translateX(${on.offsetLeft}px)`;
+  if (fresh) { ind.offsetWidth; ind.style.transition = ''; }
+}
 function render() {
+  syncPopReset();
   // Passage Liste ↔ Carte : court fondu des résultats
-  if (renderedView && renderedView !== state.view && !reducedMotion()) {
+  if (renderedView && renderedView !== state.view && !reducedMotion() && !turning) { // le cube gère lui-même la transition
     $('#results').animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: 'ease-out' });
   }
   renderedView = state.view;
@@ -936,7 +1565,9 @@ function render() {
   for (const b of $('#view').children) b.classList.toggle('on', b.dataset.view === state.view);
   for (const b of $('#version').children) b.classList.toggle('on', b.dataset.v === state.version);
   for (const b of $('#days').children) b.classList.toggle('on', b.dataset.date === state.date);
-  for (const c of document.querySelectorAll('.chip')) {
+  placeDayInd();
+  renderMChips();
+  for (const c of document.querySelectorAll('.sidebar .chip')) {
     c.textContent = chipText(c.dataset.f);
     c.classList.toggle('active', isActive(c.dataset.f));
     const clr = c.parentElement.querySelector('.chip-clear');
@@ -948,6 +1579,7 @@ function render() {
   $('#empty').textContent = state.onlyFavs && !state.favMovies.size ? 'Aucun favori pour l’instant : cliquez sur le signet d’un film pour l’ajouter.' : 'Aucune séance ne correspond à ces filtres.';
   $('#mapBox').hidden = !isMap;
   $('#results').classList.toggle('map-mode', isMap);
+  window.syncMapCut?.();
   document.documentElement.style.setProperty('--ncells', visibleRatings().length);
   setStatus(''); // rien au-dessus de la carte
   // Jour choisi visible dans la bande des jours : défilement horizontal de la bande seulement

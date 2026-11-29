@@ -77,7 +77,8 @@ export class CineMap {
     this.map = L.map(this.el, { zoomControl: false, attributionControl: true }).setView([PARIS.lat, PARIS.lon], 12);
     L.control.zoom({ position: 'bottomright' }).addTo(this.map);
     this.theme = isDark() ? 'dark' : 'light';
-    this.base = L.maplibreGL({ style: STYLES[this.theme], attribution: ATTRIBUTION, interactive: false }).addTo(this.map);
+    // l'image du fond reste lisible après coup : la rotation Liste <-> Carte (mobile) peut la recopier
+    this.base = L.maplibreGL({ style: STYLES[this.theme], attribution: ATTRIBUTION, interactive: false, preserveDrawingBuffer: true, canvasContextAttributes: { preserveDrawingBuffer: true } }).addTo(this.map);
     // Libellés en français (les styles OpenFreeMap affichent l'anglais par défaut)
     this.base.getMaplibreMap().on('style.load', (e) => frenchLabels(e.target));
     this.layer = L.layerGroup().addTo(this.map);
@@ -138,6 +139,16 @@ export class CineMap {
       else if (inside.length === 1) this.map.setView([inside[0].lat, inside[0].lon], 15, { animate: false });
       else this.map.setView([PARIS.lat, PARIS.lon], 12, { animate: false });
     }
+  }
+
+  // Le cadre de la carte a changé de taille (mobile : la carte se réduit en défilant)
+  resize() {
+    this.map?.invalidateSize({ animate: false, debounceMoveend: true }); // garde le centre de la carte
+  }
+
+  // Fond de carte dessiné (tuiles chargées)
+  loaded() {
+    return !!this.base?.getMaplibreMap?.()?.loaded?.();
   }
 
   focus(id) {

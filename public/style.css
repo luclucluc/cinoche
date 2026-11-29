@@ -47,7 +47,7 @@
 
 * { box-sizing: border-box; border-radius: 0 !important; }
 .link-pills a, .pill-link, .time { border-radius: 3px !important; } /* seules exceptions : liens externes et horaires arrondis */
-html { -webkit-text-size-adjust: 100%; overscroll-behavior-y: none; } /* pas d'effet élastique : la colonne de filtres ne bouge pas */
+html { -webkit-text-size-adjust: 100%; overscroll-behavior-y: none; background: var(--bg); } /* fond de page beige partout, même derrière les animations */ /* pas d'effet élastique : la colonne de filtres ne bouge pas */
 body { overscroll-behavior-y: none; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: var(--fs-text)/1.45 var(--mono); -webkit-font-smoothing: antialiased; }
 /* Survol : le fond (et la couleur du texte) changent en fondu de 0,3 s */
@@ -870,3 +870,258 @@ sup { font-size: .7em; line-height: 0; vertical-align: super; }
 .friend-comment { margin: 4px 0 0; font-size: var(--fs-text); line-height: 1.4; font-style: italic; }
 .friends-note { margin: 0; padding: 12px 20px; border-bottom: 1px solid var(--hair); font-size: var(--fs-text); }
 .friends-note.ok { background: var(--active); }
+
+/* ---------- Mobile : barre du bas (pastilles de filtre au-dessus des jours) ---------- */
+.mbar { display: none; }
+@media (max-width: 860px) {
+  .mbar { display: block; position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; pointer-events: none; padding-bottom: env(safe-area-inset-bottom); }
+  .mbar > * { pointer-events: auto; }
+  main { padding-bottom: calc(var(--mbar-h, 100px) + 12px); }
+  /* Pastilles : défilent à l'horizontale, flottent au-dessus de la liste */
+  .mchips { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 8px 12px 10px; }
+  .mchips::-webkit-scrollbar { display: none; }
+  .mchip { flex: none; display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 14px; border: 1px solid var(--ink); border-radius: 7px !important; background: var(--bg); color: var(--ink); font: var(--fs-text) var(--sans); white-space: nowrap; box-shadow: 0 1px 6px rgba(0, 0, 0, .12); }
+  .mchip svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.5; }
+  .mchip.active { background: var(--ink); color: var(--bg); }
+  .mchip.open, .mchip:focus { outline: none; } /* pas de cadre autour du bouton cliqué */
+  .mchip[hidden] { display: none; }
+  .mchip::after { content: none; } /* pas de ▾ : le menu s’ouvre au-dessus */
+  /* Jours tout en bas : le jour choisi en noir */
+  .mbar .days { display: flex; order: 0; flex-basis: auto; background: var(--bg); border-top: 1px solid var(--ink); }
+  .mbar .days button { border-top: 0; border-bottom: 0; background: var(--bg); color: var(--ink); padding-top: 11px; padding-bottom: 11px; }
+  .mbar .days button.on { background: var(--ink); color: var(--bg); }
+  .mbar .days button:disabled { color: var(--muted); }
+  /* Menu d'un filtre : sombre, au-dessus des pastilles */
+  .pop.above {
+    --surface: #111; --bg: #111; --ink: #fff; --muted: #9a9a9a; --line: #3a3a3a; --hair: #2a2a2a; --hover: #222; --active: #262626; --faint: #555;
+    left: 12px !important; right: 12px; width: auto; max-height: min(62vh, 520px); color: #fff; background: #111; border: 0; border-radius: 10px !important; box-shadow: 0 8px 30px rgba(0, 0, 0, .35); overflow: hidden;
+  }
+  .pop.above .pop-head { padding: 14px 16px; border-bottom: 0; text-transform: uppercase; letter-spacing: .04em; }
+  .pop.above .pop-head b { font-weight: 500; }
+  .pop-head-act { display: flex; align-items: center; gap: 18px; }
+  .pop.above .pop-head .link { color: #fff; text-transform: none; letter-spacing: 0; }
+  .pop-x { border: 0; background: none; color: #fff; font-size: 17px; padding: 0 2px; cursor: pointer; }
+  .pop.above .pop-opt { padding: 9px 16px; }
+  .pop.above .pop-hours, .pop.above .pop-near { padding-left: 16px; padding-right: 16px; }
+}
+
+/* Mobile : aucun triangle dans les boutons */
+@media (max-width: 860px) {
+  .chip:not(.mchip) { padding-right: 9px; }
+  .chip::after, .info-toggle::after, .friend summary::after, .list-head .sort-head::after { content: none; }
+  .pop-near-lead { display: none; } /* filtre Lieu : pas de « Autour de » */
+  /* « Ma position » : même style que les pastilles du bas ; gris au repos, blanc une fois active */
+  .pop.above .locate-btn { display: inline-flex; align-items: center; height: 38px; padding: 0 16px; border: 1px solid #8a8a8a; border-radius: 999px !important; background: none; color: #b5b5b5; font: var(--fs-text) var(--sans); }
+  .pop.above .locate-btn:hover { background: none; color: #b5b5b5; }
+  .pop.above .locate-btn.on { border-color: #fff; color: #fff; }
+}
+
+/* Mobile : pastilles du bas alignées sur les affiches (8 px du bord, comme le cadre des nouveautés), 8 px entre elles ; le menu ouvert suit le même bord */
+@media (max-width: 860px) {
+  .mchips { gap: 4px; padding-left: 8px; padding-right: 8px; padding-bottom: 6px; } /* 4 px entre les pastilles, 6 px au-dessus des jours */
+  .pop.above { left: 8px !important; right: 8px; }
+}
+
+/* Mobile : pastilles de filtre sans contour, gris foncé, texte blanc ; un filtre actif passe en noir */
+@media (max-width: 860px) {
+  .mchip { border: 0; background: rgba(40, 40, 40, .95); color: #fff; } /* gris foncé à 95 %, texte blanc opaque */
+  .mchip.active, .mchip.open { background: #000; color: #fff; } /* noir : filtre appliqué ou menu ouvert */
+  .mchip:hover { background: rgba(40, 40, 40, .95); color: #fff; } /* pas d'effet de survol */
+  .mchip.active:hover, .mchip.open:hover { background: #000; }
+}
+
+/* Mobile, menus du bas : fond noir ; « Ma position » en gélule ; champ d'adresse sur gris, sans contour ;
+   distance choisie centrée sous le curseur, entre 200 m et 10 km */
+@media (max-width: 860px) {
+  .pop.above { --surface: #000; --bg: #000; background: #000; }
+  .pop.above .pop-near-row { gap: 10px; align-items: center; }
+  .pop.above .pop-addr { height: 38px; box-sizing: border-box; padding: 0 12px; border: 0; border-radius: 6px !important; background: #262626; color: #fff; }
+  .pop.above .pop-addr::placeholder { color: #8a8a8a; }
+  .pop.above .pop-near-title.none { display: none; }
+  .pop.above .pop-near .pop-range { position: relative; margin-top: 22px; }
+  .pop.above .pop-near .pop-radius-val { position: absolute; left: 50%; top: calc(100% + 6px); transform: translateX(-50%); color: #fff; font-size: var(--fs-text); }
+  .pop.above .pop-near .pop-range-scale { margin: 8px 0 0; font-size: var(--fs-text); color: #8a8a8a; }
+  .pop.above .pop-range input::-webkit-slider-runnable-track { height: 2px; background: #fff; }
+  .pop.above .pop-range input::-webkit-slider-thumb { width: 18px; height: 18px; margin-top: -8px; background: #fff; }
+  .pop.above .pop-range input::-moz-range-thumb { width: 18px; height: 18px; background: #fff; }
+  .pop.above .pop-near.on { background: none; }
+}
+
+/* Filtre Lieu : les trois choix sur une seule ligne, qui défile à l'horizontale si elle dépasse */
+.pop-list-row { display: flex; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.pop-list-row::-webkit-scrollbar { display: none; }
+.pop-list-row > li { flex: none; }
+.pop-list-row .pop-opt { white-space: nowrap; }
+
+@media (max-width: 860px) { .pop.above { transform-origin: 50% 100%; } } /* le menu grandit depuis les pastilles */
+
+/* Mobile, menus du bas : tous les champs comme celui du Lieu, toutes les cases comme ses boutons radio */
+@media (max-width: 860px) {
+  .pop.above .pop-search, .pop.above .pop-addr { -webkit-appearance: none; appearance: none; }
+  .pop.above .pop-group { padding-left: 16px; padding-right: 16px; }
+  .pop.above .pop-search { display: block; min-height: 38px; padding-left: 12px !important; width: auto; height: 38px; box-sizing: border-box; margin: 4px 16px 8px; padding: 0 12px; border: 0; border-radius: 6px !important; background: #262626; color: #fff; font: var(--fs-text) var(--sans); }
+  .pop.above .pop-search::placeholder { color: #8a8a8a; }
+  .pop.above .pop-opt input,
+  .pop.above .pop-opt input[type='checkbox'] { border-radius: 50% !important; }
+  .pop.above .pop-opt input:checked,
+  .pop.above .pop-opt input[type='checkbox']:checked { background: var(--bg); border-color: var(--ink); box-shadow: inset 0 0 0 3px var(--bg), inset 0 0 0 7px var(--ink); }
+  .pop.above .pop-opt input[type='checkbox']:checked::before { content: none; }
+  .pop.above .pop-opt:hover { background: none; }
+}
+
+/* Version (VO & VF, VO, VF) : trois gélules côte à côte, comme « Ma position » ; la choisie en blanc */
+.pop-list-pills { display: flex; gap: 10px; padding: 4px 16px 16px; }
+.pop-list-pills > li { flex: 1; }
+.pop-list-pills .pop-opt { justify-content: center; height: 38px; box-sizing: border-box; padding: 0 12px !important; border: 1px solid #8a8a8a; border-radius: 999px !important; color: #b5b5b5; }
+.pop-list-pills .pop-opt input { position: absolute; opacity: 0; pointer-events: none; }
+.pop-list-pills .pop-opt:has(input:checked) { border-color: var(--ink); color: var(--ink); }
+.pop-list-pills .pop-opt:hover { background: none; }
+
+/* Menus du bas : la note du filtre (« Langue originale du film. ») à côté du titre, sur la même ligne de base */
+.pop-title { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.pop-head-note { font-size: var(--fs-small); color: #8a8a8a; text-transform: none; letter-spacing: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+@media (max-width: 860px) { .mchip[data-f='cards']:not(.active) svg { display: none; } } /* picto de carte : seulement si une carte est choisie */
+
+/* Mobile : jours comme les pastilles de filtre, noir à 70 % et texte blanc ; le jour choisi en noir plein */
+@media (max-width: 860px) {
+  .mbar .days { background: none; border-top: 0; }
+  .mbar .days button, .mbar .days button:hover { background: rgba(40, 40, 40, .95); color: #fff; border-color: rgba(255, 255, 255, .15); }
+  .mbar .days button.on, .mbar .days button.on:hover { background: #000; color: #fff; }
+  .mbar .days button:disabled { color: rgba(255, 255, 255, .4); }
+}
+
+/* Mobile : bouton PDF au bout des pastilles, blanc à 70 %, texte noir */
+.mpdf { display: none; }
+@media (max-width: 860px) {
+  .mpdf { flex: none; display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 14px; border: 0; border-radius: 7px !important; background: rgba(255, 255, 255, .7); color: #000; font: var(--fs-text) var(--sans); white-space: nowrap; box-shadow: 0 1px 6px rgba(0, 0, 0, .12); cursor: pointer; }
+  .mpdf[hidden] { display: none; }
+  .mpdf svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.5; }
+}
+
+/* Mobile : plus de bouton Filtres dans l'en-tête (les filtres sont dans la barre du bas) */
+@media (max-width: 860px) { #burgerBtn { display: none !important; } }
+
+/* Mobile : en-tête sur fond noir, pictos et textes en blanc */
+@media (max-width: 860px) {
+  .top { --bg: #000; --surface: #000; --ink: #fff; --muted: #9a9a9a; --faint: #555; --line: #333; --hair: #2a2a2a; --hover: #1a1a1a; --active: #262626; background: #000; color: #fff; border-color: #000; }
+  .top .burger, .top .search, .top .search input, .top .search-close { background: #000; color: #fff; }
+  .top .search input::placeholder { color: #9a9a9a; }
+}
+
+/* Mobile : carrousel des menus de filtre. Le menu ouvert laisse dépasser 16 px du précédent et du suivant ;
+   les pastilles s'effacent pendant ce temps (le menu prend leur place, au-dessus des jours) */
+@media (max-width: 860px) {
+  .pop.above { left: 24px !important; right: 24px; }
+  .pop.above.pop-ghost { width: calc(100vw - 48px); right: auto !important; cursor: pointer; }
+  .pop-ghost[data-side='prev'] { left: calc(16px - (100vw - 48px)) !important; }
+  .pop-ghost[data-side='next'] { left: calc(100vw - 16px) !important; }
+  .pop-ghost[data-side='prev2'] { left: calc(16px - (100vw - 48px) - (100vw - 40px)) !important; }
+  .pop-ghost[data-side='next2'] { left: calc(100vw - 16px + 100vw - 40px) !important; }
+  .pop-ghost > div { display: flex; flex-direction: column; min-height: 0; flex: 1; }
+  .mchips, .mpdf { transition: opacity .2s; }
+  body.mpop-open .mchips { opacity: 0; pointer-events: none; }
+}
+.pop-ghost { display: none; }
+@media (max-width: 860px) { .pop-ghost:not([hidden]) { display: flex; } }
+
+@media (max-width: 860px) { .pop.above { will-change: transform; } } /* carrousel : glissement sur la carte graphique */
+@media (max-width: 860px) { .pop.above { max-height: 50dvh; } } /* un menu du bas ne dépasse jamais la moitié de l'écran */
+@media (max-width: 860px) { .pop.above .pop-addr::placeholder, .pop.above .pop-search::placeholder { font-size: var(--fs-small); } } /* texte d'aide des champs plus petit : « adresse, arrondissement, ville… » tient sur la ligne */
+/* Gélules (« Ma position », VO & VF / VO / VF) : plus compactes */
+@media (max-width: 860px) {
+  .pop.above .locate-btn { height: 32px; padding: 0 12px; }
+  .pop.above .pop-list-pills .pop-opt { height: 32px; padding: 0 10px !important; }
+}
+
+.pop-hours-val { color: #fff !important; font-size: var(--fs-text) !important; font-variant-numeric: tabular-nums; } /* plage d'heures à côté du titre */
+@media (max-width: 860px) { .pop.above .pop-near-title { display: none; } } /* le lieu choisi est écrit dans le champ */
+/* Champs (adresse, recherche) : plus compacts, à la hauteur des gélules */
+@media (max-width: 860px) {
+  .pop.above .pop-addr, .pop.above .pop-search { height: 32px; min-height: 32px; padding: 0 10px !important; }
+}
+html { touch-action: manipulation; } /* pas de zoom par double appui */
+@media (max-width: 860px) { .pop.above .pop-head { padding-bottom: 6px; } } /* moins d'espace sous le titre des menus */
+
+/* Rotation Liste <-> Carte (mobile) : deux faces d'un cube, sous l'en-tête et la barre du bas */
+.cube { position: fixed; inset: 0; z-index: 8; perspective: 1000px; perspective-origin: 50% 50%; overflow: hidden; pointer-events: none; background: var(--bg); } /* beige derrière le cube : pas d'éclair noir quand ça tourne vite */
+.cube-face { position: absolute; inset: 0; overflow: hidden; background: var(--bg); backface-visibility: hidden; transform-style: flat; }
+/* Gabarit de la carte pendant la première rotation : fond gris (même hauteur que la carte sur mobile) et lignes */
+.ph { position: absolute; left: 0; right: 0; }
+.ph-map { height: 52vh; min-height: 280px; background: var(--hair); border-bottom: 1px solid var(--line); }
+.ph-row { display: flex; flex-direction: column; gap: 8px; padding: 16px 10px; border-bottom: 1px solid var(--hair); }
+.ph-row i { display: block; height: 12px; width: 55%; background: var(--hair); }
+.ph-row i + i { height: 9px; width: 75%; }
+
+/* Écran tactile : le bloc des heures entier attrape les poignées (voir app.js) ; poignées plus grosses */
+@media (pointer: coarse) {
+  .pop-hours { touch-action: none; }
+  .dual-range input::-webkit-slider-thumb { pointer-events: none; width: 20px; height: 20px; margin-top: -10px; }
+  .dual-range input::-moz-range-thumb { pointer-events: none; width: 20px; height: 20px; }
+  .pop-hours .dual-range { height: 24px; }
+  .pop-hours .dual-range input { height: 24px; }
+}
+
+/* Mobile : croix « tout réinitialiser », en tête des pastilles, même gris */
+.mclear { display: none; }
+@media (max-width: 860px) {
+  .mclear { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 7px !important; background: rgba(40, 40, 40, .95); color: #fff; box-shadow: 0 1px 6px rgba(0, 0, 0, .12); cursor: pointer; }
+  .mclear[hidden] { display: none; }
+  .mclear svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; }
+}
+@media (max-width: 860px) { .pop.above .locate-btn.on, .pop.above .locate-btn.on:hover { background: #fff; border-color: #fff; color: #000; } } /* « Ma position » active : fond blanc, texte noir */
+@media (max-width: 860px) { .mclear { border-radius: 50% !important; } } /* « tout réinitialiser » : un rond */
+
+/* Mobile : rectangle noir du jour choisi, qui glisse d'un jour à l'autre derrière les textes */
+.day-ind { display: none; }
+@media (max-width: 860px) {
+  .mbar .days { position: relative; }
+  .mbar .day-ind { display: block; position: absolute; top: 0; bottom: 0; left: 0; z-index: 0; background: #000; pointer-events: none;
+    transition: transform .32s cubic-bezier(.3, .7, .2, 1), width .32s cubic-bezier(.3, .7, .2, 1); }
+  .mbar .day-ind[hidden] { display: none; }
+  .mbar .days button { position: relative; z-index: 1; }
+  .mbar .days button.on, .mbar .days button.on:hover { background: transparent; }
+}
+@media (max-width: 860px) {
+  .mbar .days { background: rgba(40, 40, 40, .95); }
+  .mbar .days button, .mbar .days button:hover { background: transparent; } /* le gris est sur la bande : le rectangle reste visible en glissant */
+}
+
+/* Menu Cinémas : étoile des favoris au bout de chaque ligne */
+.pop-list li.has-star { display: flex; align-items: center; }
+.pop-list li.has-star > .pop-opt { flex: 1; min-width: 0; }
+.pop-star { flex: none; width: 40px; align-self: stretch; border: 0; background: none; color: var(--muted); font-size: 17px; line-height: 1; cursor: pointer; }
+.pop-star.on { color: var(--ink); }
+@media (max-width: 860px) { html, body { overscroll-behavior-y: none; } } /* pas d'élastique en haut de page : un glissement vers la carte ne décale plus la page */
+
+/* Mobile, vue carte : la carte (52vh) remonte sous l'en-tête jusqu'à n'en laisser voir que 20vh, puis reste collée.
+   Le haut passe sous l'en-tête opaque ; app.js décale l'image pour garder son centre au milieu de ce qui reste visible. */
+@media (max-width: 860px) {
+  #results.map-mode .map-box { position: sticky; top: calc(var(--header-h, 0px) - 32vh); z-index: 3; height: 52vh; min-height: 0; overflow: hidden; background: var(--bg); }
+  #results.map-mode #map { will-change: transform; }
+  #results.map-mode .cine-item.open > .row { top: calc(var(--header-h, 0px) + 20vh); } /* le cinéma ouvert reste visible sous la carte */
+}
+@media (max-width: 860px) { .pop.above .pop-hours .pop-range-scale { margin-top: 20px; } } /* plus d'air entre le curseur des heures et ses graduations */
+@media (max-width: 860px) { .pop.above .pop-near .pop-range-scale { margin-top: 16px; } .pop.above .pop-near .pop-radius-val { top: calc(100% + 16px); } } /* idem pour la distance : la valeur choisie reste alignée sur 200 m / 10 km */
+
+/* Fenêtre PDF (mobile) */
+.pdf-box { padding: 4px 16px 18px; color: #fff; }
+.pdf-lead { margin: 0 0 10px; font-size: var(--fs-text); line-height: 1.4; }
+.pdf-filters { list-style: none; margin: 0 0 12px; padding: 0; }
+.pdf-filters li { display: flex; gap: 10px; padding: 5px 0; border-top: 1px solid #2a2a2a; font-size: var(--fs-text); }
+.pdf-filters li span { flex: none; width: 92px; color: #8a8a8a; }
+.pdf-none, .pdf-count { margin: 0 0 14px; font-size: var(--fs-small); color: #8a8a8a; }
+.pdf-go { display: flex; align-items: center; gap: 8px; margin: 0 auto; height: 38px; padding: 0 20px; border: 0; border-radius: 999px !important; background: #fff; color: #000; font: var(--fs-text) var(--sans); cursor: pointer; }
+.pdf-go svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.6; }
+.pdf-go:disabled { opacity: .4; cursor: default; }
+
+/* Fenêtre PDF : fond blanc, textes noirs, bouton de téléchargement noir */
+@media (max-width: 860px) {
+  .pop.above.pop-pdf { --surface: #fff; --bg: #fff; --ink: #000; --muted: #66645f; --line: #d3d0c9; --hair: #e4e2dc; background: #fff; color: #000; }
+  .pop.above.pop-pdf .pop-head, .pop.above.pop-pdf .pop-x { color: #000; }
+  .pop-pdf .pdf-box { color: #000; }
+  .pop-pdf .pdf-filters li { border-top-color: #e4e2dc; }
+  .pop-pdf .pdf-filters li span, .pop-pdf .pdf-none, .pop-pdf .pdf-count { color: #66645f; }
+  .pop-pdf .pdf-go { background: #000; color: #fff; }
+}
+#prefs > .prefs-foot { line-height: 1.3; } /* infos du pied des réglages : interlignage resserré */
