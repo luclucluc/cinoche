@@ -1179,9 +1179,11 @@ html { touch-action: manipulation; } /* pas de zoom par double appui */
   .info-toggle::after { margin-left: auto; }
   .detail:has(.day-tabs) > .info-toggle {
     width: calc(100% + 2 * var(--pad)); margin: 0 calc(-1 * var(--pad)); padding-left: var(--pad); padding-right: var(--pad);
-    border-bottom: 1px solid var(--hair);
   }
-  .detail:has(.day-tabs) > .info-toggle + .film-head { margin-top: 12px; }
+  .detail:has(.day-tabs) > .info-toggle + .film-head { margin-top: 4px; }
+  /* le filet est porté par le haut des séances : infos ouvertes, il descend avec elles et reste sous leur contenu */
+  .detail:has(.day-tabs) > .by-time { position: relative; }
+  .detail:has(.day-tabs) > .by-time::before { content: ''; position: absolute; top: 0; left: calc(-1 * var(--pad)); right: calc(-1 * var(--pad)); height: 1px; background: var(--hair); }
 }
 @media (max-width: 860px) { #results:not(.map-mode) .row.film-row { padding-top: 14px; padding-bottom: 14px; } } /* un peu plus d'air au-dessus et au-dessous de chaque film */
 
