@@ -703,7 +703,10 @@ function snapFace() {
   face.className = 'cube-face';
   const copy = el.cloneNode(true); // garde son id quelques instants : la mise en page de la carte en dépend (la vraie page reste la première trouvée)
   const r = el.getBoundingClientRect();
-  Object.assign(copy.style, { position: 'absolute', left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', margin: 0, visibility: 'visible' });
+  // page en plein rebond (au-delà du haut ou du bas) : on la photographie là où elle va se poser, pas de saut ensuite
+  const max = document.documentElement.scrollHeight - innerHeight;
+  const bounce = scrollY < 0 ? scrollY : scrollY > max ? scrollY - Math.max(0, max) : 0;
+  Object.assign(copy.style, { position: 'absolute', left: r.left + 'px', top: r.top + bounce + 'px', width: r.width + 'px', margin: 0, visibility: 'visible' });
   // le fond de carte est dessiné en WebGL : une copie de page ne le reprend pas, on recopie son image
   const src = el.querySelectorAll('canvas'), dst = copy.querySelectorAll('canvas');
   src.forEach((c, i) => {
@@ -753,6 +756,7 @@ function showView(to) {
 function beginTurn(to, dir = to === 'map' ? -1 : 1) {
   if (to === state.view || turning || reducedMotion()) return null;
   turning = true;
+  document.documentElement.classList.add('no-bounce');
   const toMap = to === 'map';
   const prevView = state.view;
   const prevScroll = scrollY;
@@ -799,6 +803,7 @@ function beginTurn(to, dir = to === 'map' ? -1 : 1) {
     res.style.visibility = '';
     cube.remove();
     turning = false;
+    document.documentElement.classList.remove('no-bounce'); // le rebond revient pour le défilement
   };
   return {
     set: (p) => apply(90 * Math.max(0, Math.min(1, p))),

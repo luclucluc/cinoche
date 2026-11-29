@@ -1092,7 +1092,11 @@ html { touch-action: manipulation; } /* pas de zoom par double appui */
 .pop-list li.has-star > .pop-opt { flex: 1; min-width: 0; }
 .pop-star { flex: none; width: 40px; align-self: stretch; border: 0; background: none; color: var(--muted); font-size: 17px; line-height: 1; cursor: pointer; }
 .pop-star.on { color: var(--ink); }
-@media (max-width: 860px) { html, body { overscroll-behavior-y: none; } } /* pas d'élastique en haut de page : un glissement vers la carte ne décale plus la page */
+/* Mobile : rebond normal en haut et en bas de page ; coupé seulement pendant un glissement horizontal ou la rotation du cube */
+@media (max-width: 860px) {
+  html, body { overscroll-behavior-y: auto; }
+  html.no-bounce, html.no-bounce body { overscroll-behavior-y: none; }
+}
 
 /* Mobile, vue carte : la carte (52vh) remonte sous l'en-tête jusqu'à n'en laisser voir que 20vh, puis reste collée.
    Le haut passe sous l'en-tête opaque ; app.js décale l'image pour garder son centre au milieu de ce qui reste visible. */
