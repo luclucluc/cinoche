@@ -1209,6 +1209,5 @@ html { touch-action: manipulation; } /* pas de zoom par double appui */
 
 /* Mode App sur mobile : la barre d'accueil de l'iPhone se superpose au bas de l'écran ; de l'espace sous les jours */
 @media (max-width: 860px) {
-  .is-app .mbar .days { padding-bottom: 1.3em; }
-  .is-app .mbar .day-ind { bottom: 1.3em; }
+  .is-app .mbar .days button { padding-bottom: calc(11px + 1.5em); } /* boutons plus hauts, plus d'espace sous le texte qu'au-dessus ; le rectangle noir les couvre en entier */
 }
