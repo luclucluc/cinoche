@@ -1197,7 +1197,7 @@ html { touch-action: manipulation; } /* pas de zoom par double appui */
 @keyframes sh-out { to { opacity: 0; transform: translate(-50%, -54%) scale(.98); } }
 @keyframes sh-sway { 0%, 100% { transform: translate(24px, 2px); } 50% { transform: translate(36px, 2px); } }
 @media (prefers-reduced-motion: reduce) { .swipe-hint, .swipe-hint .sh-hand { animation: none !important; } }
-@media (max-width: 860px) { #results:not(.map-mode) .film-row .cells { position: relative; top: .32em; } } /* ligne de base des notes posée sur le bas de l'affiche */
+@media (max-width: 860px) { #results:not(.map-mode) .film-row .cells { position: relative; top: .24em; } } /* ligne de base des notes posée sur le bas de l'affiche */
 @media (max-width: 860px) { #results .film-row .cells { padding-top: 4px; padding-bottom: 4px; margin-top: 0; margin-bottom: -4px; } } /* la rangée des notes défile à l'horizontale, donc rogne en hauteur : un peu de marge pour les logos les plus hauts (Allociné presse) */
 .cine-star { font-size: .6em; margin-right: .45em; vertical-align: .2em; } /* cinéma favori : étoile à 60 % de la taille du nom */
 @media (max-width: 860px) {
@@ -1209,5 +1209,17 @@ html { touch-action: manipulation; } /* pas de zoom par double appui */
 
 /* Mode App sur mobile : la barre d'accueil de l'iPhone se superpose au bas de l'écran ; de l'espace sous les jours */
 @media (max-width: 860px) {
-  .is-app .mbar .days button { padding-bottom: calc(11px + 1.5em); } /* boutons plus hauts, plus d'espace sous le texte qu'au-dessus ; le rectangle noir les couvre en entier */
+  .is-app .mbar { bottom: 3em; } /* filtres et calendrier remontés au-dessus de la barre d'accueil de l'iPhone */
+  .is-app main { padding-bottom: calc(var(--mbar-h, 100px) + 3em + 12px); } /* la fin de la liste reste atteignable */
+}
+
+/* Mobile : léger dégradé de la couleur du fond, du bas de l'écran vers le haut, sous les filtres et le calendrier :
+   la liste des films s'y efface doucement */
+@media (max-width: 860px) {
+  .is-app .mbar { --app-off: 3em; }
+  .mbar::before {
+    content: ''; position: fixed; left: 0; right: 0; bottom: 0; z-index: -1; pointer-events: none;
+    height: calc(var(--mbar-h, 100px) + var(--app-off, 0px) + 36px);
+    background: linear-gradient(to top, var(--bg) 0%, color-mix(in srgb, var(--bg) 80%, transparent) 45%, transparent 100%);
+  }
 }

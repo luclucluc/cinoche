@@ -190,6 +190,7 @@ async function init() {
   readHash();
   buildDays();
   bindControls();
+  $('#openMode').textContent = IS_APP ? 'Ouvert en mode App' : 'Ouvert dans le navigateur'; // pour vérifier la détection du mode App
   $('#updated').textContent = `Mis à jour le ${new Date(P.generatedAt).toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' })}`;
   render();
   // Compte synchronisé (facultatif) : inactif tant que config.js n'est pas renseigné
