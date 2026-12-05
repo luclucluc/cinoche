@@ -186,7 +186,7 @@ body { padding-top: var(--header-h, 0px); }
 .filters .seg button:first-child { border-left: 0; }
 .filters .seg button:last-child { border-right: 0; margin-right: 0; }
 .print-btn { border-left: 0; border-right: 0; }
-.info-toggle { display: none; } /* mobile seulement */
+.info-toggle, .trailer-toggle, .trailer-box { display: none; } /* mobile seulement */
 .chip {
   border: 1px solid var(--line); background: var(--surface); padding: 5px 24px 5px 9px;
   font-size: var(--fs-text); white-space: nowrap; position: relative;
@@ -714,7 +714,7 @@ body.no-scroll { overflow: hidden; }
   .info-open > .info-toggle::after { transform: rotate(180deg); }
   .info-toggle:hover { color: var(--muted); }
   .detail:not(.info-open) > .film-head { display: none; }
-  .detail:not(.info-open) > .by-time { padding-top: 0; } /* même espace sous « Infos » qu'au-dessus */
+  .detail:not(.info-open):not(.trailer-open) > .by-time { padding-top: 0; } /* même espace sous « Infos » qu'au-dessus */
   /* Séances : sans marges latérales, l'heure calée à gauche comme « Infos » ; le 2e jour reste aligné sur le cinéma */
   .show-row { padding-left: 0; padding-right: 0; }
   .si-in { padding-left: 0; padding-right: 0; }
@@ -1210,6 +1210,38 @@ html { touch-action: manipulation; } /* pas de zoom par double appui */
   /* « Infos » : un + qui devient − à l'ouverture (au lieu du triangle) */
   .info-toggle::after { content: "+"; font-size: 1.15em; line-height: 1; width: 1em; text-align: center; transition: none; transform: none; }
   .info-open > .info-toggle::after { content: "\2212"; transform: none; }
+}
+/* Fiche film (mobile) : « Bande-annonce » sur la ligne d'« Infos », calée à droite, avec son + ;
+   « Infos » garde alors son + juste à côté. La vidéo se déplie sous la ligne, comme les infos. */
+@media (max-width: 860px) {
+  .detail.has-trailer { position: relative; }
+  .has-trailer > .info-toggle::after { margin-left: 0; }
+  .trailer-toggle {
+    display: flex; align-items: center; gap: 6px; position: absolute; top: 0; right: 0; z-index: 1;
+    margin: 0; padding: 8px 0; border: 0; border-top: 1px solid transparent; background: none; color: var(--ink); font: var(--fs-text) var(--sans);
+  }
+  .trailer-toggle::after { content: "+"; font-size: 1.15em; line-height: 1; width: 1em; text-align: center; }
+  .trailer-open > .trailer-toggle::after { content: "\2212"; }
+  .trailer-toggle:hover { color: var(--muted); }
+  .trailer-box { display: block; margin-bottom: 12px; }
+  .detail:not(.trailer-open) > .trailer-box { display: none; }
+  .detail:has(.day-tabs) > .trailer-box { margin-top: 4px; }
+  /* le lecteur dépasse de 60 px en haut et en bas, rognés : la vidéo reste entière au centre, mais le titre,
+     la chaîne et le logo YouTube, posés sur les bords du lecteur, tombent hors du cadre */
+  .trailer-box .yt-frame { position: relative; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; background: #000; }
+  .trailer-box .yt-frame > * { position: absolute; top: -60px; left: 0; width: 100%; height: calc(100% + 120px); border: 0; display: block; }
+  /* une fois la lecture lancée, l'image ne reçoit plus les touchers (pas de surimpressions YouTube) : toucher = pause / lecture */
+  .trailer-box.started .yt-frame > * { pointer-events: none; }
+  /* commandes du site : lecture/pause, progression, son */
+  .yt-bar { display: flex; align-items: center; gap: 12px; height: 40px; }
+  .yt-bar button { display: grid; place-items: center; width: 28px; height: 28px; margin: 0; padding: 0; border: 0; background: none; color: var(--ink); flex: none; }
+  .yt-bar svg { width: 20px; height: 20px; }
+  .yt-seek { flex: 1; min-width: 0; height: 28px; margin: 0; background: none; -webkit-appearance: none; appearance: none; }
+  .yt-seek::-webkit-slider-runnable-track { height: 2px; background: linear-gradient(var(--ink), var(--ink)) 0 / var(--pos, 0%) 100% no-repeat, var(--hair); }
+  .yt-seek::-moz-range-track { height: 2px; background: var(--hair); }
+  .yt-seek::-moz-range-progress { height: 2px; background: var(--ink); }
+  .yt-seek::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 12px; margin-top: -5px; border-radius: 50% !important; background: var(--ink); border: 0; }
+  .yt-seek::-moz-range-thumb { width: 12px; height: 12px; border-radius: 50% !important; background: var(--ink); border: 0; }
 }
 @media (max-width: 860px) { #results.map-mode .cine-item .detail { padding-left: 10px; padding-right: 10px; } } /* cinéma déplié : contenu aligné sur le titre (10 px du bord) */
 

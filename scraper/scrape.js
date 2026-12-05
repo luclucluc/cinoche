@@ -12,6 +12,7 @@ import { geocodeTheaters } from './geocode.js';
 import { addSensCritique } from './senscritique.js';
 import { addRatings } from './ratings.js';
 import { cinechequeTheaters } from './cinecheque.js';
+import { addMk2Trailers } from './mk2.js';
 import { addFullCast } from './cast.js';
 import { fetchPress } from './press.js';
 import { fetchSeances, ticketOf } from './seances.js';
@@ -311,6 +312,7 @@ async function main() {
       safe('Distributions', addFullCast(movies)),
       safe('Critiques presse', fetchPress(movies)),
       safe('Détails des séances', fetchSeances(tickets, dates)),
+      safe('Bandes-annonces MK2', addMk2Trailers(movies)),
     ]);
   }
 

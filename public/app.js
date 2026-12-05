@@ -1358,33 +1358,10 @@ function bindControls() {
   });
 
   $('#list').addEventListener('click', (e) => {
-    const it = e.target.closest('.info-toggle');
+    const it = e.target.closest('.info-toggle, .trailer-toggle');
     if (it) {
       e.stopPropagation();
-      // Infos du film (mobile) : dépliées / repliées en glissant
-      const box = it.parentElement, head = box.querySelector('.film-head');
-      const open = !box.classList.contains('info-open');
-      it.setAttribute('aria-expanded', open);
-      head.getAnimations().forEach((a) => a.cancel());
-      if (open) { box.classList.add('info-open'); alignInfoCols(box); }
-      if (reducedMotion()) { if (!open) box.classList.remove('info-open'); return; }
-      const cs = getComputedStyle(head), h = head.offsetHeight;
-      const shut = { height: '0px', marginTop: '0px', marginBottom: '0px', opacity: 0, overflow: 'hidden' };
-      const full = { height: h + 'px', marginTop: cs.marginTop, marginBottom: cs.marginBottom, opacity: 1, overflow: 'hidden' };
-      const opts = { duration: 260, easing: 'cubic-bezier(.2, .7, .2, 1)' };
-      const anim = head.animate(open ? [shut, full] : [full, shut], opts);
-      // l'espace au-dessus des séances change aussi entre fiche ouverte et fermée : il suit le même mouvement
-      const bt = box.querySelector(':scope > .by-time');
-      if (bt) {
-        bt.getAnimations().forEach((a) => a.cancel());
-        // ici la fiche porte « info-open » (ouverture : déjà ajouté ; fermeture : retiré à la fin) : on lit les deux valeurs
-        const withInfo = getComputedStyle(bt).paddingTop;
-        box.classList.remove('info-open');
-        const without = getComputedStyle(bt).paddingTop;
-        box.classList.add('info-open');
-        bt.animate([{ paddingTop: open ? without : withInfo }, { paddingTop: open ? withInfo : without }], opts);
-      }
-      if (!open) anim.onfinish = () => box.classList.remove('info-open');
+      togglePanel(it.parentElement, it.classList.contains('info-toggle') ? 'info' : 'trailer');
       return;
     }
     const pc = e.target.closest('[data-press]');
@@ -1447,7 +1424,10 @@ function bindControls() {
       // garde le détail affiché le temps de l'animation)
       li.classList.remove('open');
       li.classList.add('closing');
-      slideDetail(detail, false, () => { if (!state.open.has(key)) li.classList.remove('closing'); });
+      slideDetail(detail, false, () => {
+        if (!state.open.has(key)) li.classList.remove('closing');
+        if (detail.classList.contains('trailer-open')) { detail.classList.remove('trailer-open'); unloadTrailer(detail); } // la vidéo s'arrête
+      });
     }
     if (state.view === 'map' && key.startsWith('t') && opening) cineMap?.focus(key.slice(1));
   });
@@ -1937,9 +1917,12 @@ function fillDetail(li) {
       `<a href="${FILM_URL(m.allocineId)}" target="_blank" rel="noopener">Allociné</a>`,
       ...visibleRatings().filter((r) => !['press', 'spect'].includes(r.key) && r.url(m)).map((r) => `<a href="${esc(r.url(m))}" target="_blank" rel="noopener">${esc(r.label)}</a>`),
     ];
+    box.classList.toggle('has-trailer', !!m.trailer);
     box.innerHTML =
       // Mobile : infos repliées derrière ce bouton, les horaires d'abord
       `<button class="info-toggle" aria-expanded="false">Infos</button>` +
+      // Bande-annonce (YouTube, via MK2) : sur la même ligne, calée à droite ; la vidéo n'est chargée qu'à l'ouverture
+      (m.trailer ? `<button class="trailer-toggle" aria-expanded="false">Bande-annonce</button>` : '') +
       `<div class="film-head"><div class="film-main">` +
       (m.cast.length ? `<p class="credits">Avec ${m.cast.map(esc).join(', ')}</p>` : '') +
       (m.synopsis ? `<p class="synopsis">${esc(m.synopsis)}</p>` : '') +
@@ -1948,6 +1931,7 @@ function fillDetail(li) {
       `</aside><aside class="film-links">` +
       `<ul class="credits links link-pills">${links.map((l) => `<li>${l}</li>`).join('')}</ul>` +
       `</aside></div>` +
+      (m.trailer ? `<div class="trailer-box" data-yt="${esc(m.trailer)}"></div>` : '') +
       (state.showOrder === 'time' ? showsByTime(it.shows) : places
         .map(({ t, ss }) => `<div class="place"><div class="place-name">${state.favs.has(t.id) ? '★ ' : ''}${esc(t.name)}<small>${fmtPlace(t.address || t.area)}${dist(t) != null ? ` · ${fmtDistance(dist(t))}` : ''}</small><a class="pill-link route-btn" href="${routeUrl(t)}" target="_blank" rel="noopener">Itinéraire</a></div>${timeChips(ss, t.id)}</div>`)
         .join(''));
@@ -2070,6 +2054,104 @@ const routeUrl = (t) => `https://www.google.com/maps/dir/?api=1&destination=${en
 
 // Les colonnes du détail d'un film s'alignent sur la ligne du film : les infos sous la
 // réalisation, les liens (Allociné…) sous l'année.
+// Fiche film (mobile) : « Infos » et « Bande-annonce » se déplient en glissant sous leur ligne ; l'un ferme l'autre
+const PANELS = {
+  info: { cls: 'info-open', panel: '.film-head', btn: '.info-toggle' },
+  trailer: { cls: 'trailer-open', panel: '.trailer-box', btn: '.trailer-toggle' },
+};
+// Lecteur YouTube sans ses boutons (controls=0) : lecture/pause et barre de progression dessinées par le site
+// et pilotent la vidéo par l'API YouTube (chargée à la première bande-annonce ouverte)
+let ytApi;
+const loadYtApi = () => ytApi ||= new Promise((resolve, reject) => {
+  window.onYouTubeIframeAPIReady = () => resolve(window.YT);
+  const sc = document.createElement('script');
+  sc.src = 'https://www.youtube.com/iframe_api';
+  sc.onerror = () => { ytApi = null; reject(new Error('API YouTube indisponible')); };
+  document.head.append(sc);
+});
+const YT_ICON = {
+  play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5z" fill="currentColor"/></svg>',
+  pause: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 4.5h4v15h-4zM13.5 4.5h4v15h-4z" fill="currentColor"/></svg>',
+};
+function loadTrailer(box) {
+  const tb = box.querySelector(':scope > .trailer-box');
+  if (!tb || tb.childElementCount) return;
+  tb.innerHTML = `<div class="yt-frame"><div></div></div>` +
+    `<div class="yt-bar"><button class="yt-play" aria-label="Lecture">${YT_ICON.play}</button>` +
+    `<input class="yt-seek" type="range" min="0" max="1000" step="1" value="0" aria-label="Position dans la vidéo"></div>`;
+  const [play, seek] = ['.yt-play', '.yt-seek'].map((q) => tb.querySelector(q));
+  for (const el of [play, seek, tb.querySelector('.yt-frame')]) el.addEventListener('click', (e) => e.stopPropagation());
+  let player = null, dragging = false;
+  const playing = () => player?.getPlayerState?.() === 1;
+  const refresh = () => {
+    if (!player?.getDuration) return;
+    const on = playing(), d = player.getDuration();
+    if (on) tb.classList.add('started');
+    play.innerHTML = on ? YT_ICON.pause : YT_ICON.play;
+    play.setAttribute('aria-label', on ? 'Pause' : 'Lecture');
+    if (!dragging && d) seek.value = Math.round((player.getCurrentTime() / d) * 1000);
+    seek.style.setProperty('--pos', `${seek.value / 10}%`);
+  };
+  const toggle = () => player && (playing() ? player.pauseVideo() : player.playVideo());
+  play.onclick = toggle;
+  tb.querySelector('.yt-frame').onclick = toggle; // une fois la lecture lancée, toucher l'image met en pause / relance
+  seek.oninput = () => { dragging = true; seek.style.setProperty('--pos', `${seek.value / 10}%`); };
+  seek.onchange = () => { dragging = false; if (player?.getDuration) player.seekTo((player.getDuration() * seek.value) / 1000, true); };
+  loadYtApi().then((YT) => {
+    if (!tb.isConnected || !tb.childElementCount) return; // refermée entre-temps
+    player = new YT.Player(tb.querySelector('.yt-frame > div'), {
+      host: 'https://www.youtube-nocookie.com', videoId: tb.dataset.yt, width: '100%', height: '100%',
+      playerVars: { autoplay: 1, controls: 0, rel: 0, playsinline: 1, iv_load_policy: 3, disablekb: 1, fs: 0, modestbranding: 1, cc_load_policy: 0 },
+      events: { onApiChange: (e) => { try { e.target.unloadModule('captions'); } catch {} }, onReady: (e) => { try { e.target.unloadModule('captions'); } catch {} e.target.playVideo(); refresh(); }, onStateChange: refresh },
+    });
+    tb._player = player;
+    tb._timer = setInterval(() => (tb.isConnected ? refresh() : clearInterval(tb._timer)), 250);
+  }, () => { tb.querySelector('.yt-frame').innerHTML = `<iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(tb.dataset.yt)}?autoplay=1&rel=0&playsinline=1" title="Bande-annonce" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>`; tb.querySelector('.yt-bar').remove(); });
+}
+function unloadTrailer(box) {
+  const tb = box.querySelector(':scope > .trailer-box');
+  if (tb) {
+    clearInterval(tb._timer);
+    try { tb._player?.destroy(); } catch {}
+    tb._player = null;
+    tb.classList.remove('started');
+    tb.innerHTML = '';
+  }
+  box.querySelector(':scope > .trailer-toggle')?.setAttribute('aria-expanded', false);
+}
+const PANEL_ANIM = { duration: 260, easing: 'cubic-bezier(.2, .7, .2, 1)' };
+function slidePanel(box, kind, open) {
+  const { cls, panel, btn } = PANELS[kind];
+  const el = box.querySelector(`:scope > ${panel}`);
+  if (!el) return;
+  box.querySelector(`:scope > ${btn}`)?.setAttribute('aria-expanded', open);
+  el.getAnimations().forEach((a) => a.cancel());
+  if (open) { box.classList.add(cls); kind === 'info' ? alignInfoCols(box) : loadTrailer(box); }
+  const done = () => { if (!open) { box.classList.remove(cls); if (kind === 'trailer') unloadTrailer(box); } };
+  if (reducedMotion()) return done();
+  const cs = getComputedStyle(el), h = el.offsetHeight;
+  const shut = { height: '0px', marginTop: '0px', marginBottom: '0px', opacity: 0, overflow: 'hidden' };
+  const full = { height: h + 'px', marginTop: cs.marginTop, marginBottom: cs.marginBottom, opacity: 1, overflow: 'hidden' };
+  el.animate(open ? [shut, full] : [full, shut], PANEL_ANIM).onfinish = done;
+}
+function togglePanel(box, kind) {
+  const other = kind === 'info' ? 'trailer' : 'info';
+  const anyBefore = box.classList.contains('info-open') || box.classList.contains('trailer-open');
+  const open = !box.classList.contains(PANELS[kind].cls);
+  if (open && box.classList.contains(PANELS[other].cls)) slidePanel(box, other, false);
+  slidePanel(box, kind, open);
+  // l'espace au-dessus des séances diffère entre fiche ouverte et fermée : il suit le même mouvement
+  const bt = box.querySelector(':scope > .by-time');
+  if (!bt || anyBefore === open || reducedMotion()) return;
+  bt.getAnimations().forEach((a) => a.cancel());
+  const cur = ['info-open', 'trailer-open'].filter((c) => box.classList.contains(c));
+  const withPanel = getComputedStyle(bt).paddingTop;
+  box.classList.remove(...cur);
+  const without = getComputedStyle(bt).paddingTop;
+  box.classList.add(...cur);
+  bt.animate([{ paddingTop: open ? without : withPanel }, { paddingTop: open ? withPanel : without }], PANEL_ANIM);
+}
+
 function alignInfoCols(root = document) {
   const wide = matchMedia('(min-width: 861px)').matches && state.view !== 'map';
   for (const head of root.querySelectorAll('.film-head')) {
