@@ -444,6 +444,19 @@ function openPop(key, chip, animate = true) {
   popKey = key;
   const pop = $('#pop');
   const inline = !!chip.closest('.sidebar');
+  // Colonne : passage d'un filtre à un autre — l'ancien se replie en glissant pendant que le nouveau se déplie
+  let old = null;
+  if (inline && animate && !pop.hidden && pop.classList.contains('inline') && !reducedMotion()) {
+    old = pop.cloneNode(true);
+    old.removeAttribute('id');
+    old.inert = true;
+    old.style.height = pop.getBoundingClientRect().height + 'px'; // part de la hauteur affichée…
+    old.style.flexShrink = '0'; // …sans que la colonne le comprime
+    const list = pop.querySelector('.pop-list'), oldList = old.querySelector('.pop-list');
+    pop.before(old);
+    if (list && oldList) oldList.scrollTop = list.scrollTop;
+    old.style.display = 'none'; // pas encore là quand on mesure la hauteur du nouveau menu
+  }
   const above = !inline && !!chip.closest('#mbar');
   pop.innerHTML = popHTML(key, inline ? 'inline' : above ? 'above' : 'float');
   pop.hidden = false;
@@ -471,11 +484,12 @@ function openPop(key, chip, animate = true) {
     }
   }
   for (const c of document.querySelectorAll('.chip')) c.classList.toggle('open', c === chip);
+  for (const el of popCards()) el.getAnimations({ subtree: true }).forEach((x) => x.cancel()); // une fermeture en cours s'arrête net (avant le glissement d'ouverture, qu'elle annulerait sinon)
   if (inline && animate) slide(pop, 'open');
+  if (old) { old.style.display = ''; slide(old, 'close', () => old.remove()); }
   document.body.classList.toggle('mpop-open', above);
   renderGhosts(above ? key : null);
   // Menu du bas (mobile) : chaque pastille s'agrandit jusqu'à la taille de son menu
-  for (const el of popCards()) el.getAnimations({ subtree: true }).forEach((x) => x.cancel()); // une fermeture en cours s'arrête net
   if (above && animate && !reducedMotion()) for (const el of popCards()) if (!el.dataset.side?.endsWith('2')) morph(el, el === pop ? key : el.dataset.key, true);
   if (!above) pop.querySelector('.pop-search')?.focus({ preventScroll: true }); // mobile : pas de clavier imposé
 }
@@ -959,7 +973,7 @@ function addClearButtons() {
     const key = b.dataset.clear, f = FILTERS[key];
     if (f.single) f.set(f.def);
     else { state[key].clear(); f.set?.(); }
-    if (popKey === key) closePop();
+    if (popKey === key) closePop(true);
     render();
   });
 }
@@ -1119,7 +1133,7 @@ function bindControls() {
     if (f.single) {
       f.set(v);
       if (isAbove()) return reopenPop(popKey); // mobile : le menu reste ouvert, à jour
-      closePop();
+      closePop(true);
     } else {
       e.target.checked ? state[popKey].add(v) : state[popKey].delete(v);
       // Une même valeur peut apparaître deux fois (favoris + zone) : synchroniser les cases
@@ -1226,7 +1240,7 @@ function bindControls() {
     if (a.dataset.action === 'area') { // arrondissement(s) ou ville tapés dans le champ
       FILTERS.zone.set(a.dataset.z);
       if (isAbove()) return reopenPop('zone');
-      closePop();
+      closePop(true);
       return render();
     }
     if (a.dataset.action === 'locate') {
@@ -1240,7 +1254,7 @@ function bindControls() {
       return;
     }
     const f = FILTERS[popKey];
-    if (a.dataset.action === 'close') return closePop();
+    if (a.dataset.action === 'close') return closePop(true);
     if (a.dataset.action === 'reset') { // barre mobile : remet ce filtre à zéro, le menu reste ouvert
       if (f.single) f.set(f.def); else { state[popKey].clear(); f.set?.(); }
       return reopenPop(popKey);
@@ -1249,10 +1263,7 @@ function bindControls() {
     if (a.dataset.action === 'favs') for (const id of state.favs) state[popKey].add(id);
     f.set?.();
     const key = popKey;
-    if (isAbove()) return reopenPop(key);
-    closePop();
-    render();
-    openPop(key, chipFor(key));
+    reopenPop(key); // le menu reste en place, à jour (sans se replier puis se redéplier)
   });
   let addrTimer, rangeTimer;
   $('#hoursFilter').addEventListener('input', (e) => {
@@ -1303,7 +1314,7 @@ function bindControls() {
     for (const o of pop.querySelectorAll('.pop-opt')) o.parentElement.hidden = q && !o.dataset.q.includes(q);
     for (const g of pop.querySelectorAll('.pop-group')) g.hidden = !!q;
   });
-  document.addEventListener('click', () => popKey && !isAbove() && closePop()); // mobile : un appui à côté ne ferme pas
+  document.addEventListener('click', () => popKey && !isAbove() && closePop(true)); // mobile : un appui à côté ne ferme pas
   let lastW = innerWidth;
   window.addEventListener('resize', () => {
     const wChanged = innerWidth !== lastW;
@@ -1338,7 +1349,7 @@ function bindControls() {
     t = setTimeout(() => { state.q = e.target.value.trim(); render(); }, 120);
   });
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && popKey) return closePop();
+    if (e.key === 'Escape' && popKey) return closePop(true);
     if (e.key === '/' && !['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) { e.preventDefault(); $('#q').focus(); }
     if (e.key === 'Escape' && document.activeElement === $('#q')) { $('#q').value = ''; $('#qClear').hidden = true; state.q = ''; render(); $('#q').blur(); }
   });
@@ -1910,7 +1921,7 @@ function fillDetail(li) {
     box.classList.toggle('has-trailer', !!m.trailer);
     box.innerHTML =
       // Mobile : infos repliées derrière ce bouton, les horaires d'abord
-      `<button class="info-toggle" aria-expanded="false">Infos</button>` +
+      `<button class="info-toggle" aria-expanded="false"><span>Infos</span></button>` +
       // Bande-annonce (YouTube, via MK2) : sur la même ligne, calée à droite ; la vidéo n'est chargée qu'à l'ouverture
       (m.trailer ? `<button class="trailer-toggle" aria-expanded="false">Bande-annonce</button>` : '') +
       `<div class="film-head"><div class="film-main">` +
@@ -2062,15 +2073,60 @@ const loadYtApi = () => ytApi ||= new Promise((resolve, reject) => {
 const YT_ICON = {
   play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5z" fill="currentColor"/></svg>',
   pause: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 4.5h4v15h-4zM13.5 4.5h4v15h-4z" fill="currentColor"/></svg>',
+  sound: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
+  muted: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="M15.5 9.5l5 5M20.5 9.5l-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
+  full: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" fill="none" stroke="currentColor" stroke-width="2"/></svg>',
+  exit: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5" fill="none" stroke="currentColor" stroke-width="2"/></svg>',
 };
+// Plein écran : l'API du navigateur quand elle existe ; sinon (iPhone, qui ne la permet que pour <video>)
+// la bande-annonce couvre la page
+const fsElement = () => document.fullscreenElement || document.webkitFullscreenElement;
+function toggleTrailerFull(tb) {
+  if (fsElement() === tb) return (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+  if (tb.classList.contains('yt-full')) return setTrailerFull(tb, false);
+  const req = tb.requestFullscreen || tb.webkitRequestFullscreen;
+  if (req) Promise.resolve(req.call(tb)).catch(() => setTrailerFull(tb, true));
+  else setTrailerFull(tb, true);
+}
+function setTrailerFull(tb, on) {
+  tb.classList.toggle('yt-full', on);
+  document.documentElement.classList.toggle('yt-full-lock', on);
+  syncFullBtn(tb);
+}
+function syncFullBtn(tb) {
+  const btn = tb.querySelector('.yt-fs');
+  if (!btn) return;
+  const on = fsElement() === tb || tb.classList.contains('yt-full');
+  btn.innerHTML = on ? YT_ICON.exit : YT_ICON.full;
+  btn.setAttribute('aria-label', on ? 'Quitter le plein écran' : 'Plein écran');
+  // le lecteur agrandi peut recharger les sous-titres automatiques : on les retire de nouveau
+  for (const t of [100, 800]) setTimeout(() => { try { tb._player?.unloadModule('captions'); } catch {} }, t);
+}
+for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) {
+  document.addEventListener(ev, () => document.querySelectorAll('.trailer-box').forEach(syncFullBtn));
+}
 function loadTrailer(box) {
   const tb = box.querySelector(':scope > .trailer-box');
   if (!tb || tb.childElementCount) return;
   tb.innerHTML = `<div class="yt-frame"><div></div></div>` +
     `<div class="yt-bar"><button class="yt-play" aria-label="Lecture">${YT_ICON.play}</button>` +
-    `<input class="yt-seek" type="range" min="0" max="1000" step="1" value="0" aria-label="Position dans la vidéo"></div>`;
+    `<input class="yt-seek" type="range" min="0" max="1000" step="1" value="0" aria-label="Position dans la vidéo">` +
+    `<button class="yt-mute"></button><button class="yt-fs" aria-label="Plein écran">${YT_ICON.full}</button></div>`;
   const [play, seek] = ['.yt-play', '.yt-seek'].map((q) => tb.querySelector(q));
-  for (const el of [play, seek, tb.querySelector('.yt-frame')]) el.addEventListener('click', (e) => e.stopPropagation());
+  const fs = tb.querySelector('.yt-fs');
+  fs.onclick = () => toggleTrailerFull(tb);
+  // son : coupé ou non, choix gardé en mémoire pour les bandes-annonces suivantes
+  const mute = tb.querySelector('.yt-mute');
+  const showMute = (m) => { mute.innerHTML = m ? YT_ICON.muted : YT_ICON.sound; mute.setAttribute('aria-label', m ? 'Activer le son' : 'Couper le son'); };
+  showMute(store.get('trailerMuted', false));
+  mute.onclick = () => {
+    if (!player?.isMuted) return;
+    const m = !player.isMuted();
+    m ? player.mute() : player.unMute();
+    store.set('trailerMuted', m);
+    showMute(m);
+  };
+  for (const el of [play, seek, fs, mute, tb.querySelector('.yt-frame')]) el.addEventListener('click', (e) => e.stopPropagation());
   let player = null, dragging = false;
   const playing = () => player?.getPlayerState?.() === 1;
   const refresh = () => {
@@ -2079,6 +2135,7 @@ function loadTrailer(box) {
     if (on) tb.classList.add('started');
     play.innerHTML = on ? YT_ICON.pause : YT_ICON.play;
     play.setAttribute('aria-label', on ? 'Pause' : 'Lecture');
+    showMute(player.isMuted()); // le navigateur peut imposer le son coupé
     if (!dragging && d) seek.value = Math.round((player.getCurrentTime() / d) * 1000);
     seek.style.setProperty('--pos', `${seek.value / 10}%`);
   };
@@ -2092,7 +2149,7 @@ function loadTrailer(box) {
     player = new YT.Player(tb.querySelector('.yt-frame > div'), {
       host: 'https://www.youtube-nocookie.com', videoId: tb.dataset.yt, width: '100%', height: '100%',
       playerVars: { autoplay: 1, controls: 0, rel: 0, playsinline: 1, iv_load_policy: 3, disablekb: 1, fs: 0, modestbranding: 1, cc_load_policy: 0 },
-      events: { onApiChange: (e) => { try { e.target.unloadModule('captions'); } catch {} }, onReady: (e) => { try { e.target.unloadModule('captions'); } catch {} e.target.playVideo(); refresh(); }, onStateChange: refresh },
+      events: { onApiChange: (e) => { try { e.target.unloadModule('captions'); } catch {} }, onReady: (e) => { try { e.target.unloadModule('captions'); } catch {} store.get('trailerMuted', false) ? e.target.mute() : e.target.unMute(); e.target.playVideo(); refresh(); }, onStateChange: refresh },
     });
     tb._player = player;
     tb._timer = setInterval(() => (tb.isConnected ? refresh() : clearInterval(tb._timer)), 250);
@@ -2102,6 +2159,8 @@ function unloadTrailer(box) {
   const tb = box.querySelector(':scope > .trailer-box');
   if (tb) {
     clearInterval(tb._timer);
+    if (fsElement() === tb) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+    setTrailerFull(tb, false);
     try { tb._player?.destroy(); } catch {}
     tb._player = null;
     tb.classList.remove('started');

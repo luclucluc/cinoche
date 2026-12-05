@@ -334,9 +334,10 @@ main { padding: 0 var(--pad) 0 var(--gutter); min-width: 0; }
 .list .item { transition: background-color .22s ease; } /* fermeture : retour au fond en fondu */
 .row { width: 100%; padding: 10px 8px; cursor: pointer; }
 .row { scroll-margin-top: calc(var(--header-h, 0px) + 34px); } /* ramené en vue sous l'en-tête et la barre des colonnes */
-/* Un film occupe la hauteur de 2 lignes de filtre (filets partagés : 2 × (h − 1), moins le filet du bas) */
+/* Un film : la hauteur de 2 lignes de filtre (filets partagés : 2 × (h − 1), moins le filet du bas), plus 4 px d'air en haut et en bas */
 @media (min-width: 861px) {
-  .row.film-row { height: calc(2 * (var(--filter-h) - 1px) - 1px); padding-top: 6px; padding-bottom: 6px; overflow: hidden; }
+  .row.film-row { height: calc(2 * (var(--filter-h) - 1px) - 1px + 8px); padding-top: 10px; padding-bottom: 10px; overflow: hidden; }
+  .item { contain-intrinsic-size: auto 82px; }
   .film-row .poster { height: 100%; width: auto; }
 }
 .row:hover { background: var(--hover); }
@@ -706,8 +707,8 @@ body.no-scroll { overflow: hidden; }
   /* Fiche film : horaires d'abord, acteurs / synopsis / détails / liens derrière « Infos » */
   .info-toggle { display: flex; align-items: center; gap: 6px; width: 100%; margin: 0; padding: 8px 0; box-sizing: border-box; border: 0; border-top: 1px solid var(--hair); background: none; color: var(--ink); font: var(--fs-text) var(--sans); text-align: left; } /* calé tout à gauche, écrit comme le réalisateur */
   .info-open > .film-head { margin-bottom: 12px; }
-  .info-toggle::after { content: '▾'; font-size: 10px; transition: transform .2s; }
-  .info-open > .info-toggle::after { transform: rotate(180deg); }
+  .info-toggle > span::after { content: '▾'; font-size: 10px; transition: transform .2s; }
+  .info-open > .info-toggle > span::after { transform: rotate(180deg); }
   .info-toggle:hover { color: var(--muted); }
   .detail:not(.info-open) > .film-head { display: none; }
   .detail:not(.info-open):not(.trailer-open) > .by-time { padding-top: 0; } /* même espace sous « Infos » qu'au-dessus */
@@ -1172,7 +1173,7 @@ html { touch-action: manipulation; } /* pas de zoom par double appui */
 /* Fiche film (mobile) : « Infos » avec son triangle calé à droite ; en mode semaine (onglets des jours dessous),
    un filet traverse toute la largeur de la page sous « Infos » */
 @media (max-width: 860px) {
-  .info-toggle::after { margin-left: auto; }
+  .info-toggle > span::after { margin-left: auto; }
   .detail:has(.day-tabs) > .info-toggle {
     width: calc(100% + 2 * var(--pad)); margin: 0 calc(-1 * var(--pad)); padding-left: var(--pad); padding-right: var(--pad);
   }
@@ -1204,14 +1205,14 @@ html { touch-action: manipulation; } /* pas de zoom par double appui */
 .cine-star { font-size: .6em; margin-right: .45em; vertical-align: .2em; } /* cinéma favori : étoile à 60 % de la taille du nom */
 @media (max-width: 860px) {
   /* « Infos » : un + qui devient − à l'ouverture (au lieu du triangle) */
-  .info-toggle::after { content: "+"; font-size: 1.15em; line-height: 1; width: 1em; text-align: center; transition: none; transform: none; }
-  .info-open > .info-toggle::after { content: "\2212"; transform: none; }
+  .info-toggle > span::after { content: "+"; font-size: 1.15em; line-height: 1; width: 1em; text-align: center; transition: none; transform: none; }
+  .info-open > .info-toggle > span::after { content: "\2212"; transform: none; }
 }
 /* Fiche film (ordinateur et mobile) : « Bande-annonce » sur la ligne d'« Infos », calée à droite, avec son + ;
    « Infos » garde alors son + juste à côté. La vidéo se déplie sous la ligne, comme les infos. */
 @media all {
   .detail.has-trailer { position: relative; }
-  .has-trailer > .info-toggle::after { margin-left: 0; }
+  .has-trailer > .info-toggle > span::after { margin-left: 0; }
   .trailer-toggle {
     display: flex; align-items: center; gap: 6px; position: absolute; top: 0; right: 0; z-index: 1;
     margin: 0; padding: 8px 0; border: 0; border-top: 1px solid transparent; background: none; color: var(--ink); font: var(--fs-text) var(--sans);
@@ -1230,6 +1231,15 @@ html { touch-action: manipulation; } /* pas de zoom par double appui */
   .trailer-box.started .yt-frame > * { pointer-events: none; }
   /* commandes du site : lecture/pause, progression, son */
   .yt-bar { display: flex; align-items: center; gap: 12px; height: 40px; }
+  /* plein écran (bouton au bout de la barre) : fond noir, vidéo 16/9 la plus grande possible, barre en blanc dessous */
+  .trailer-box:fullscreen, .trailer-box.yt-full { display: flex; flex-direction: column; justify-content: center; max-width: none; margin: 0; padding: 0 max(16px, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(16px, env(safe-area-inset-left)); background: #000; --ink: #fff; --hair: rgba(255, 255, 255, .3); }
+  .trailer-box.yt-full { position: fixed; inset: 0; z-index: 10000; }
+  .trailer-box:fullscreen .yt-frame, .trailer-box.yt-full .yt-frame { width: min(100%, calc((100dvh - 40px - env(safe-area-inset-bottom)) * 16 / 9)); margin: 0 auto; }
+  .trailer-box:fullscreen .yt-bar, .trailer-box.yt-full .yt-bar { width: min(100%, calc((100dvh - 40px - env(safe-area-inset-bottom)) * 16 / 9)); margin: 0 auto; }
+  .trailer-box:-webkit-full-screen { width: 100%; height: 100%; }
+  .yt-full-lock, .yt-full-lock body { overflow: hidden; }
+  .yt-full-lock .layout { container-type: normal; } /* sinon la mise en page, ou la ligne du film (content-visibility), */
+  .yt-full-lock .item:has(.yt-full) { content-visibility: visible; } /* servirait de cadre au « fixed » : la vidéo resterait sous l'en-tête */
   .yt-bar button { display: grid; place-items: center; width: 28px; height: 28px; margin: 0; padding: 0; border: 0; background: none; color: var(--ink); flex: none; }
   .yt-bar svg { width: 20px; height: 20px; }
   .yt-seek { flex: 1; min-width: 0; height: 28px; margin: 0; background: none; -webkit-appearance: none; appearance: none; }
@@ -1329,19 +1339,24 @@ html { touch-action: manipulation; } /* pas de zoom par double appui */
 :root:not([data-theme='dark']) .day-tabs button:not(.on):hover { color: var(--ink); }
 
 /* Fiche film (ordinateur) : comme sur mobile, les horaires d'abord ; acteurs, synopsis, détails et liens derrière
-   « Infos + », masqués par défaut ; « Bande-annonce + » à droite sur la même ligne, entre deux filets */
+   « Infos + », masqués par défaut ; « Bande-annonce + » juste à côté, sur la même ligne, entre deux filets */
 @media (min-width: 861px) {
-  .detail:has(> .info-toggle) { padding-top: 8px; }
+  .detail:has(> .info-toggle) { padding-top: 8px; } /* animé à l'ouverture : la ligne Infos / Bande-annonce descend un peu */
   .info-toggle { display: flex; align-items: center; gap: 6px; width: 100%; margin: 0; padding: 9px 0; box-sizing: border-box; border: 0; border-top: 1px solid var(--hair); background: none; color: var(--ink); font: var(--fs-text) var(--sans); text-align: left; cursor: pointer; }
-  .info-toggle::after { content: "+"; font-size: 1.15em; line-height: 1; width: 1em; text-align: center; }
-  .info-open > .info-toggle::after { content: "\2212"; }
+  .info-toggle > span::after { content: "+"; font-size: 1.15em; line-height: 1; width: 1em; text-align: center; }
+  .info-open > .info-toggle > span::after { content: "\2212"; }
   .info-toggle:hover { color: var(--muted); }
   .detail:not(.info-open) > .film-head { display: none; }
   .info-open > .film-head { margin: 6px 0 14px; }
-  .trailer-toggle { top: 8px; right: 8px; padding: 9px 0; cursor: pointer; }
+  /* juste à droite d'« Infos + » ; hauteur laissée à sa place dans le flux (sous « Infos »), remontée de sa propre hauteur
+     (celle d'« Infos ») : elle suit le mouvement d'« Infos » quand la fiche s'ouvre */
+  .trailer-toggle { top: auto; right: auto; left: calc(8px + 6em); padding: 9px 0; transform: translateY(-100%); cursor: pointer; }
   /* filet au-dessus et en dessous de la ligne Infos / Bande-annonce : le second est porté
      par le haut des séances, il descend avec les infos ou la vidéo ouvertes */
   .detail:has(> .info-toggle) > .by-time { border-top: 1px solid var(--hair); }
+  .detail:has(> .info-toggle) > .by-time > .show-list:first-child { border-top: 0; margin-top: 0; } /* sans jours au-dessus : pas deux filets à la suite */
   .trailer-box { max-width: 720px; margin-top: 6px; }
 }
-
+/* « Infos » : seul le mot et son +/− répondent au clic, pas toute la ligne (qui porte le filet) */
+.info-toggle { pointer-events: none; }
+.info-toggle > span { display: inline-flex; align-items: center; gap: 6px; padding: 8px 0; margin: -8px 0; pointer-events: auto; cursor: pointer; }
