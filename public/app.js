@@ -261,7 +261,7 @@ const dayLabel = (d, today = parisNow().date) => {
 
 function buildDays() {
   $('#days').innerHTML =
-    `<button role="tab" data-date="week"><span class="wk-long">Toute la semaine</span><span class="wk-short">Semaine</span></button>` +
+    `<button role="tab" data-date="week">Semaine</button>` +
     // Toujours 7 jours à partir d'aujourd'hui ; un jour sans données (mise à jour de la nuit pas encore passée) est grisé
     Array.from({ length: 7 }, (_, i) => {
       const dt = new Date(parisNow().date + 'T12:00:00Z');
@@ -297,10 +297,9 @@ const FILTERS = {
       const all = Object.values(P.theaters).filter((t) => !isHiddenTheater(t)).sort(byPlace);
       const favs = all.filter((t) => state.favs.has(t.id));
       const out = [];
-      if (favs.length) out.push(...favs.map((t) => [t.id, t.name, t.area])); // favoris en tête, sans titre (le filet du groupe suivant les sépare)
+      if (favs.length) out.push(...favs.map((t) => [t.id, t.name, t.area])); // favoris en tête, sans titre (le filet du groupe suivant les sépare) ; ils restent aussi à leur place dans leur arrondissement
       let g = null;
       for (const t of all) {
-        if (state.favs.has(t.id)) continue; // un favori n'apparaît qu'en tête
         if (t.area !== g) out.push({ group: (g = t.area) });
         out.push([t.id, t.name, t.area]);
       }
@@ -390,19 +389,6 @@ function placeDays() {
   else if (days.parentElement !== $('.top')) $('.top').append(days);
 }
 
-function chipText(key) {
-  const f = FILTERS[key];
-  if (f.single) {
-    const v = f.value();
-    const opt = f.options().find((o) => Array.isArray(o) && o[0] === v);
-    return `${f.label} : ${f.short ? f.short(v) : opt ? opt[1] : v}`;
-  }
-  const set = state[key];
-  if (!set.size) return `${f.label} : ${f.none || 'Tous'}`;
-  const labels = f.options().filter((o) => Array.isArray(o) && set.has(o[0])).map((o) => o[1]);
-  const uniq = [...new Set(labels)];
-  return `${f.label} : ${uniq.length === 1 ? uniq[0] : `${uniq.length} ${f.plural || 'choix'}`}`;
-}
 const isActive = (key) => {
   const f = FILTERS[key];
   return f.neutral ? false : f.single ? f.value() !== f.def : state[key].size > 0;
@@ -1623,7 +1609,11 @@ function render() {
   placeDayInd();
   renderMChips();
   for (const c of document.querySelectorAll('.sidebar .chip')) {
-    c.textContent = chipText(c.dataset.f);
+    // mêmes termes que les pastilles du mobile (« 2 km », « Tous cinémas »…), sans pictos ; Lieu : « Distance », puis « Distance 3 km ».
+    // Le nom du filtre en info-bulle
+    const k = c.dataset.f;
+    c.textContent = k === 'zone' && !isActive(k) ? 'Distance' : k === 'zone' && state.zone === '@near' ? `Distance ${mchipLabel(k)}` : mchipLabel(k);
+    c.title = FILTERS[k].label;
     c.classList.toggle('active', isActive(c.dataset.f));
     const clr = c.parentElement.querySelector('.chip-clear');
     if (clr) clr.hidden = !isActive(c.dataset.f);
