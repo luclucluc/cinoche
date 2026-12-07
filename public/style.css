@@ -450,7 +450,7 @@ main { padding: 0 var(--pad) 0 var(--gutter); min-width: 0; }
 @keyframes show-fade { 0%, 90% { --show-fade: 56px; } 100% { --show-fade: 0px; } }
 .show-row { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: 14px; align-items: baseline; width: 100%; padding: 7px 8px; border: 0; border-top: 1px solid var(--hair); background: none; color: var(--ink); font: var(--fs-text) var(--sans); text-align: left; cursor: pointer; }
 .show-list > li:first-child .show-row { border-top: 0; }
-.sr-time { font-weight: 700; font-variant-numeric: tabular-nums; }
+.sr-time { font-size: 1.15em; font-weight: 700; font-variant-numeric: tabular-nums; } /* heure un peu plus grande que le nom du cinéma (même ligne de base) */
 .sr-name small { margin-left: 8px; color: var(--muted); font-size: var(--fs-small); }
 .sr-tag { font-size: var(--fs-small); color: var(--muted); }
 .sr-tag.vo { color: var(--ink); font-weight: 400; }
