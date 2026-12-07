@@ -369,7 +369,6 @@ main { padding: 0 var(--pad) 0 var(--gutter); min-width: 0; }
 .title.with-fav > .ap + span { margin-right: auto; }
 .ap-badge { display: none; } /* mobile : « Avant 1re » en bas de l’affiche */
 /* Nouveauté : petit astérisque au coin haut gauche du titre */
-.poster.is-new { outline: 2px solid var(--ink); outline-offset: 0; } /* nouveauté : affiche encadrée */
 .title small { display: block; font: var(--fs-small) var(--mono); color: var(--muted); margin-top: 0; line-height: 1.2; }
 .who { display: flex; flex-direction: column; gap: 3px; font-size: var(--fs-text); }
 .who .year { color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -608,10 +607,10 @@ body.no-scroll { overflow: hidden; }
 
 /* ---------- Mobile ---------- */
 @media (max-width: 860px) {
-  :root { --poster: 62px; }
+  :root { --poster: 62px; --pgap: 10px; } /* --pgap : écart entre l'affiche et la colonne du texte (titre, notes, Bande-annonce, cinémas, 2e jour) */
   body { overflow-x: hidden; }
   .list-head { display: none; }
-  .row, #results.map-mode .row, .row.film-row, #results.map-mode .row.film-row { grid-template-columns: var(--poster) minmax(0, 1fr); gap: 4px 14px; align-items: start; }
+  .row, #results.map-mode .row, .row.film-row, #results.map-mode .row.film-row { grid-template-columns: var(--poster) minmax(0, 1fr); gap: 4px var(--pgap); align-items: start; }
   .year-col { display: none; }
   .film-row .who .year { display: inline; margin-left: auto; padding-left: 10px; } /* année calée à droite */
   .poster { grid-row: span 3; }
@@ -1372,11 +1371,11 @@ html { touch-action: manipulation; } /* pas de zoom par double appui */
 .info-toggle { pointer-events: none; }
 .info-toggle > span { display: inline-flex; align-items: center; gap: 6px; padding: 8px 0; margin: -8px 0; pointer-events: auto; cursor: pointer; }
 /* Mobile : « Bande-annonce » sur la colonne des notes (et du titre), à droite de l'affiche ; « Infos » reste sous l'affiche */
-@media (max-width: 860px) { .trailer-toggle { left: calc(var(--poster) + 14px); } }
+@media (max-width: 860px) { .trailer-toggle { left: calc(var(--poster) + var(--pgap)); } }
 /* Mobile : noms des cinémas des séances sur la même colonne (le 2e jour aussi, pour rester aligné sur eux) */
 @media (max-width: 860px) {
-  .show-row { grid-template-columns: var(--poster) minmax(0, 1fr) auto; }
-  .day-tabs button { width: calc(var(--poster) + 14px); }
+  .show-row { grid-template-columns: var(--poster) minmax(0, 1fr) auto; column-gap: var(--pgap); }
+  .day-tabs button { width: calc(var(--poster) + var(--pgap)); }
 }
 /* Ordinateur et mobile : le 1er jour (souvent étroit : LUN, JEU, DIM) calé à droite d'une colonne de la largeur des plus larges (MAR, MER),
    pour garder le même blanc entre lui et le 2e jour qu'entre les autres jours */
@@ -1387,4 +1386,14 @@ html { touch-action: manipulation; } /* pas de zoom par double appui */
    Les blocs qui défilent eux-mêmes à l'horizontale (jours, notes…) et la carte gardent leur propre geste. */
 @media (max-width: 860px) {
   main { touch-action: pan-y pinch-zoom; }
+}
+/* Mobile : 1er jour et heures des séances centrés sous l'affiche ; le 2e jour reste sur la colonne du texte (cinémas),
+   et les jours suivants gardent entre eux le même blanc qu'entre les deux premiers (blanc mesuré dans spaceDays) */
+@media (max-width: 860px) {
+  .day-tabs { --dgap: calc((var(--poster) - 26px) / 2 + var(--pgap)); }
+  .day-tabs button { width: auto; grid-template-columns: max-content; }
+  .day-tabs button:first-child { width: var(--poster); margin-right: var(--pgap); justify-content: center; }
+  .day-tabs button:first-child small { justify-self: center; }
+  .day-tabs button + button + button { margin-left: var(--dgap); }
+  .show-row .sr-time { justify-self: center; }
 }
