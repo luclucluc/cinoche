@@ -17,7 +17,7 @@
   --accent: #ffffff;
   --on-accent: #111111;
   --pad: clamp(12px, 1.5vw, 20px);
-  --poster: 46px;
+  --poster: 58px; /* ordinateur : titre et « Bande-annonce » alignés sur les cinémas des séances (8 + 58 + 20 = 8 + 8 + 56 + 14) */
   --filter-h: 38px; /* hauteur d'une ligne de filtre ; un film = 2 lignes */
   --cell: 58px;
   /* Une seule famille : Helvetica, Arial, sans-serif */
@@ -334,10 +334,10 @@ main { padding: 0 var(--pad) 0 var(--gutter); min-width: 0; }
 .list .item { transition: background-color .22s ease; } /* fermeture : retour au fond en fondu */
 .row { width: 100%; padding: 10px 8px; cursor: pointer; }
 .row { scroll-margin-top: calc(var(--header-h, 0px) + 34px); } /* ramené en vue sous l'en-tête et la barre des colonnes */
-/* Un film : la hauteur de 2 lignes de filtre (filets partagés : 2 × (h − 1), moins le filet du bas), plus 4 px d'air en haut et en bas */
+/* Un film : la hauteur de l'affiche (largeur --poster, en 3/4), plus 10 px d'air en haut et en bas */
 @media (min-width: 861px) {
-  .row.film-row { height: calc(2 * (var(--filter-h) - 1px) - 1px + 8px); padding-top: 10px; padding-bottom: 10px; overflow: hidden; }
-  .item { contain-intrinsic-size: auto 82px; }
+  .row.film-row { height: calc(var(--poster) * 4 / 3 + 20px); padding-top: 10px; padding-bottom: 10px; overflow: hidden; }
+  .item { contain-intrinsic-size: auto 98px; }
   .film-row .poster { height: 100%; width: auto; }
 }
 .row:hover { background: var(--hover); }
