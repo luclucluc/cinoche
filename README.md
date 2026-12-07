@@ -62,6 +62,7 @@ Le scraper ([scraper/scrape.js](scraper/scrape.js)) interroge Allociné :
 | Résolution des villes de banlieue | `/_/localization_city/{nom}` (JSON) |
 | Liste des cinémas d'une ville | `/salle/cinema/ville-{id}/?page=N` (HTML) |
 | Séances d'un cinéma pour un jour | `/_/showtimes/theater-{id}/d-{YYYY-MM-DD}/p-{N}/` (JSON) |
+| Séances complémentaires des salles indépendantes | [Programmation des cinémas indépendants](https://www.data.gouv.fr/datasets/programmation-des-cinemas-independants/) du SCARE (Licence Ouverte v2, données des caisses des salles), API Data Fair de `datacinesindes.fr` ([scraper/scare.js](scraper/scare.js)). Une séance est ajoutée quand Allociné n'a pas la même (même film, même salle, à 15 min près). Pour l'instant, seulement pour les salles et les films déjà connus d'Allociné. Pour comparer un `programme.json` existant : `node scraper/scare.js --verbose` |
 | Coordonnées GPS des cinémas | Géoplateforme IGN `data.geopf.fr/geocodage/search/csv`, en une requête groupée, avec un cache dans `scraper/geo-cache.json` |
 | Note SensCritique | Wikidata (Allociné → SensCritique), sinon sitemap SensCritique + vérification sur la page du film (année, réalisateur) |
 | Note IMDb | Jeux de données officiels IMDb (`title.ratings`, `title.basics`) ; identifiant via Wikidata ou titre + année + durée |

@@ -16,6 +16,7 @@ import { addMk2Trailers } from './mk2.js';
 import { addFullCast } from './cast.js';
 import { fetchPress } from './press.js';
 import { fetchSeances, ticketOf } from './seances.js';
+import { addScare } from './scare.js';
 
 const BASE = 'https://www.allocine.fr';
 const UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130 Safari/537.36';
@@ -299,7 +300,17 @@ async function main() {
   process.stdout.write('\n');
 
   // Dédoublonnage et tri chronologique
-  const uniq = [...new Map(showtimes.map((s) => [s.join('|'), s])).values()].sort((a, b) => a[2].localeCompare(b[2]));
+  const uniq = [...new Map(showtimes.map((s) => [s.join('|'), s])).values()];
+  const fromAllocine = uniq.length;
+
+  // Séances des salles indépendantes en données ouvertes (SCARE) : complètent celles qu'Allociné n'a pas
+  try {
+    const scare = await addScare({ theaters, movies, showtimes: uniq, dates, tickets, depts: ['75', ...(PARIS_ONLY ? [] : DEPARTMENTS)] });
+    for (const id of scare.theaters) active.add(id);
+  } catch (err) {
+    console.warn(`  ✗ SCARE : ${err.message}`);
+  }
+  uniq.sort((a, b) => a[2].localeCompare(b[2]));
   for (const id of theaterIds) if (!active.has(id)) delete theaters[id];
   await geocodeTheaters(theaters);
 
@@ -319,8 +330,8 @@ async function main() {
   // Garde-fou : si Allociné nous a bloqués, on n'écrase pas les données existantes
   // (en CI, l'échec empêche le déploiement et le site garde la version précédente).
   const minShowtimes = Number(process.env.MIN_SHOWTIMES ?? 50 * DAYS);
-  if (uniq.length < minShowtimes) {
-    console.error(`✗ Seulement ${uniq.length} séances récupérées (minimum ${minShowtimes}) : blocage probable, fichier non modifié.`);
+  if (fromAllocine < minShowtimes) {
+    console.error(`✗ Seulement ${fromAllocine} séances récupérées sur Allociné (minimum ${minShowtimes}) : blocage probable, fichier non modifié.`);
     process.exit(1);
   }
 
