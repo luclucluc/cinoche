@@ -503,5 +503,15 @@
   "address": "77, av. Georges-Gosnat 94200 Ivry-sur-Seine",
   "lat": 48.81362,
   "lon": 2.389338
+ },
+ "C0096": {
+  "address": "22, Rue Guillaume Apollinaire 75006 Paris 6e arrondissement",
+  "lat": 48.854634,
+  "lon": 2.333302
+ },
+ "C0170": {
+  "address": "34 rue Daubenton 75005 Paris",
+  "lat": 48.841145,
+  "lon": 2.35246
  }
 }
