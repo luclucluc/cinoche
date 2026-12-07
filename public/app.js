@@ -736,7 +736,7 @@ function snapFace() {
   const el = $('#results');
   const face = document.createElement('div');
   face.className = 'cube-face';
-  const copy = el.cloneNode(true); // garde son id quelques instants : la mise en page de la carte en dépend (la vraie page reste la première trouvée)
+  const copy = cloneVisible(el); // garde son id quelques instants : la mise en page de la carte en dépend (la vraie page reste la première trouvée)
   const r = el.getBoundingClientRect();
   // page en plein rebond (au-delà du haut ou du bas) : on la photographie là où elle va se poser, pas de saut ensuite
   const max = document.documentElement.scrollHeight - innerHeight;
@@ -749,6 +749,32 @@ function snapFace() {
   });
   face.append(copy);
   return face;
+}
+// Copie de la vue limitée à ce qui est à l'écran : la liste compte des centaines de films (plus de 20 000 éléments),
+// tout copier bloquait le premier mouvement du geste. Les films hors écran sont remplacés par une cale de même hauteur.
+function cloneVisible(root) {
+  const list = root.querySelector('#list');
+  if (!list) return root.cloneNode(true);
+  const kids = [...list.children];
+  const vis = kids.filter((k) => { const r = k.getBoundingClientRect(); return r.bottom > -100 && r.top < innerHeight + 100; });
+  const copyList = list.cloneNode(false);
+  if (vis.length) {
+    const lead = vis[0].getBoundingClientRect().top - kids[0].getBoundingClientRect().top;
+    if (lead > 0) {
+      const pad = document.createElement('li');
+      pad.style.cssText = `height:${lead}px;list-style:none;margin:0;padding:0;border:0`;
+      copyList.append(pad);
+    }
+    for (const k of vis) copyList.append(k.cloneNode(true));
+  }
+  const walk = (n) => {
+    if (n === list) return copyList;
+    if (n.nodeType !== 1 || !n.contains(list)) return n.cloneNode(true);
+    const c = n.cloneNode(false);
+    for (const ch of n.childNodes) c.append(walk(ch));
+    return c;
+  };
+  return walk(root);
 }
 // Face de la carte tant qu'elle n'a jamais été chargée : un fond gris à sa place et quelques lignes en dessous
 function mapPlaceholderFace() {
@@ -788,8 +814,16 @@ function showView(to) {
 }
 // dir : sens de rotation, -1 = le cube tourne vers la gauche (la face suivante arrive par la droite), 1 = vers la droite.
 // En boucle : la liste et la carte sont sur des faces opposées deux à deux, on passe de l'une à l'autre dans les deux sens.
+// Copie de chaque vue prise quand on la quitte. Si l'on y revient sans que rien n'ait été redessiné entre-temps
+// (aucun filtre, réglage…) et dans les 2 minutes, elle sert de face d'arrivée tout de suite : le cube tourne dès
+// le premier mouvement du doigt, et la vraie vue ne se prépare qu'au lâcher, pendant la fin du quart de tour
+// (que le navigateur anime de lui-même, sans à-coup). Geste annulé : rien à préparer du tout.
+const faceCache = {};
 function beginTurn(to, dir = to === 'map' ? -1 : 1) {
   if (to === state.view || turning || reducedMotion()) return null;
+  const cached = faceCache[to];
+  delete faceCache[to];
+  const fast = cached && cached.gen === renderGen && performance.now() - cached.at < 120000 ? cached.face : null;
   turning = true;
   document.documentElement.classList.add('no-bounce');
   const toMap = to === 'map';
@@ -807,7 +841,7 @@ function beginTurn(to, dir = to === 'map' ? -1 : 1) {
   const half = innerWidth / 2;
   const tf = (a) => `translateZ(${-half}px) rotateY(${a}deg) translateZ(${half}px)`; // 0 = de face
   const sign = dir;
-  let next = null, cur = 0, ended = false;
+  let next = null, cur = 0, ended = false, shown = false, finished = false;
   const apply = (deg) => {
     cur = deg;
     from.style.transform = tf(sign * deg);
@@ -821,22 +855,37 @@ function beginTurn(to, dir = to === 'map' ? -1 : 1) {
   apply(0);
   // la page remonte tout de suite, derrière le cube : pas de saut à la fin (barre d'adresse de Safari comprise)
   if (firstMap) { saveScroll(); scrollTo(0, 0); addNext(mapPlaceholderFace()); }
-  else {
-    showView(to);
-    // la carte déjà chargée a besoin d'un instant pour se redessiner : on la photographie dès qu'elle est prête
-    const t0 = performance.now();
-    const ready = () => !toMap || (cineMap?.loaded() && performance.now() - t0 > 30) || performance.now() - t0 > 450;
-    const wait = () => (ended ? 0 : ready() ? (addNext(snapFace()), res.style.visibility = 'hidden') : requestAnimationFrame(wait));
-    requestAnimationFrame(wait);
+  else if (fast) {
+    for (const a of fast.getAnimations({ subtree: true })) a.cancel();
+    next = fast; cube.append(next); apply(cur); // la vraie page reste dessous, cachée par le cube (la masquer coûterait une image)
+  } else {
+    // la nouvelle vue se prépare une fois le cube affiché (image suivante, après dessin) : il apparaît tout de suite
+    requestAnimationFrame(() => setTimeout(() => {
+      if (finished) return;
+      showView(to);
+      shown = true;
+      // la carte déjà chargée a besoin d'un instant pour se redessiner : on la photographie dès qu'elle est prête
+      const t0 = performance.now();
+      const ready = () => !toMap || (cineMap?.loaded() && performance.now() - t0 > 30) || performance.now() - t0 > 450;
+      const wait = () => (ended ? 0 : ready() ? (addNext(snapFace()), res.style.visibility = 'hidden') : requestAnimationFrame(wait));
+      requestAnimationFrame(wait);
+    }));
   }
+  const prepare = () => { if (!shown) { showView(to); shown = true; } }; // vue d'arrivée en copie : la vraie, au lâcher
   if (firstMap) res.style.visibility = 'hidden';
   const done = (commit) => {
+    if (commit && fast) prepare();
     if (commit && firstMap) { state.view = to; render(); scrollTo(0, 0); } // la vraie carte arrive maintenant, et se charge
     if (!commit && firstMap) scrollTo(0, prevScroll); // geste annulé : la liste reprend sa place
-    if (!commit && !firstMap) { state.view = prevView; render(); restoreScroll(prevView); } // geste annulé : tout reprend sa place
+    if (!commit && !firstMap && shown) { state.view = prevView; render(); restoreScroll(prevView); } // geste annulé : tout reprend sa place
     if (commit && !firstMap) restoreScroll(to); // la vraie page réapparaît : on recale sur le même élément qu'avant
+    finished = true;
     res.style.visibility = '';
     cube.remove();
+    if (!firstMap) {
+      if (commit) faceCache[prevView] = { face: from, gen: renderGen, at: performance.now() };
+      else if (fast && !shown) faceCache[to] = { face: fast, gen: cached.gen, at: cached.at }; // rien n'a changé : resservira
+    }
     turning = false;
     document.documentElement.classList.remove('no-bounce'); // le rebond revient pour le défilement
   };
@@ -857,6 +906,8 @@ function beginTurn(to, dir = to === 'map' ? -1 : 1) {
           ? next.animate([{ transform: tf(-sign * (90 - a0)) }, { transform: tf(-sign * (90 - target)) }], opts)
           : from.getAnimations()[0];
         last.onfinish = () => done(commit);
+        // vraie vue préparée juste après le départ de l'animation (déjà confiée au navigateur, elle ne s'arrête pas)
+        if (commit && fast) requestAnimationFrame(() => setTimeout(prepare, 0));
       };
       step();
     },
@@ -1029,14 +1080,21 @@ function bindControls() {
         if (el.scrollWidth > el.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(el).overflowX)) return;
       }
       g = { x: t.clientX, y: t.clientY, axis: null, turn: null, v: 0, lx: t.clientX, lt: performance.now() };
+      detach(); // écouteurs d'un geste précédent
       // la vue change pendant le geste : l'élément touché peut sortir de la page, ses événements ne remontent plus
       // jusqu'au document ; on les écoute donc aussi sur lui
       const el = e.target;
+      attached = el;
       el.addEventListener('touchmove', move, { passive: false });
       el.addEventListener('touchend', end, { passive: true });
       el.addEventListener('touchcancel', end, { passive: true });
       g.el = el;
     }, { passive: true });
+    let attached = null;
+    const detach = () => {
+      if (attached) for (const [t, f] of [['touchmove', move], ['touchend', end], ['touchcancel', end]]) attached.removeEventListener(t, f);
+      attached = null;
+    };
     const move = (e) => {
       if (!g || g.seen === e) return; // même événement reçu deux fois (élément et document)
       g.seen = e;
@@ -1046,25 +1104,27 @@ function bindControls() {
       const now = performance.now();
       if (now > g.lt) { g.v = 0.7 * ((t.clientX - g.lx) / (now - g.lt)) + 0.3 * g.v; g.lx = t.clientX; g.lt = now; }
       if (!g.axis) {
-        if (Math.hypot(dx, dy) < 10) return;
-        if (Math.abs(dy) > Math.abs(dx)) { g = null; return; } // défilement vertical : on laisse faire
+        if (Math.hypot(dx, dy) < 8) return;
+        if (Math.abs(dy) > Math.abs(dx)) { g = null; detach(); return; } // défilement vertical : on laisse faire
         const to = state.view === 'films' ? 'map' : 'films';
         g.axis = 'x';
         g.to = to;
         g.dir = Math.sign(dx);
+        g.x = t.clientX - g.dir; // le cube part d'ici : pas de saut des premiers pixels
         g.turn = beginTurn(to, g.dir);
-        if (!g.turn) { g = null; return; }
+        if (!g.turn) { g = null; detach(); return; }
       }
-      e.preventDefault();
-      g.turn.set(Math.max(0, dx * g.dir) / (innerWidth * 0.85)); // revenir en arrière ramène le cube
+      if (e.cancelable) e.preventDefault();
+      g.turn.set(Math.max(0, (t.clientX - g.x) * g.dir) / (innerWidth * 0.85)); // revenir en arrière ramène le cube
     };
     document.addEventListener('touchmove', move, { passive: false });
     const end = (e) => {
-      if (g?.el) for (const [t, f] of [['touchmove', move], ['touchend', end], ['touchcancel', end]]) g.el.removeEventListener(t, f);
+      detach();
       if (!g?.turn) { g = null; return; }
       const dx = (e.changedTouches?.[0]?.clientX ?? g.lx) - g.x;
       const dir = g.dir;
       const p = Math.max(0, dx * dir) / (innerWidth * 0.85);
+      if (performance.now() - g.lt > 80) g.v = 0; // doigt arrêté avant de lâcher : pas d'élan, le cube va du côté le plus proche
       const flick = Math.sign(g.v) === dir && Math.abs(g.v) > 0.35;
       const back = Math.sign(g.v) === -dir && Math.abs(g.v) > 0.35;
       g.turn.end(!back && (flick || p > 0.4), g.v);
@@ -1624,7 +1684,29 @@ function placeDayInd() {
   ind.style.transform = `translateX(${on.offsetLeft}px)`;
   if (fresh) { ind.offsetWidth; ind.style.transition = ''; }
 }
+// Liste des films quittée pour la carte : ses films (calculés) et ses éléments sont mis de côté tels quels.
+// Si l'on revient à la liste sans que rien d'autre n'ait été affiché entre-temps (aucun autre rendu : filtre, réglage,
+// favori…) et dans les 2 minutes (séances passées), on les remet au lieu de tout recalculer et reconstruire
+// (500 films, des milliers d'éléments) : le retour à la liste, au doigt sur mobile, ne s'arrête plus.
+let renderGen = 0, listHtml = '', listIsFilms = false, filmsItems = null, filmsCache = null;
+const reusableFilms = () => (filmsCache && filmsCache.gen === renderGen - 1 && performance.now() - filmsCache.at < 120000 ? filmsCache : null);
+function setList(joined, films, items) {
+  const list = $('#list');
+  if (films && !listIsFilms && filmsCache?.html === joined) list.replaceChildren(filmsCache.frag);
+  else {
+    if (!films && listIsFilms) {
+      const frag = document.createDocumentFragment();
+      frag.append(...list.childNodes);
+      filmsCache = { html: listHtml, frag, items: filmsItems, gen: renderGen, at: performance.now() };
+    }
+    list.innerHTML = joined;
+  }
+  if (films) { filmsCache = null; filmsItems = items; }
+  listHtml = joined;
+  listIsFilms = films;
+}
 function render() {
+  renderGen++;
   syncPopReset();
   // Passage Liste ↔ Carte : court fondu des résultats
   if (renderedView && renderedView !== state.view && !reducedMotion() && !turning) { // le cube gère lui-même la transition
@@ -1671,7 +1753,7 @@ function render() {
   const shows = filteredShows();
   current = { shows, byKey: new Map() };
   const films = state.view === 'films';
-  const items = films ? groupByMovie(shows) : groupByTheater(shows);
+  const items = films ? reusableFilms()?.items || groupByMovie(shows) : groupByTheater(shows);
 
   $('#empty').hidden = shows.length > 0;
 
@@ -1695,7 +1777,7 @@ function render() {
   const off = offRows(films);
   html.push(off);
   if (off) $('#empty').hidden = true; // « Pas à l'affiche » suffit
-  $('#list').innerHTML = html.join('');
+  setList(html.join(''), films, items);
   // Un seul résultat de recherche → on l'ouvre directement
   const only = $('#list').querySelectorAll('.item:not(.off)');
   if (state.q && only.length === 1) only[0].classList.add('open');

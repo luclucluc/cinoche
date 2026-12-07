@@ -1382,3 +1382,9 @@ html { touch-action: manipulation; } /* pas de zoom par double appui */
    pour garder le même blanc entre lui et le 2e jour qu'entre les autres jours */
 .day-tabs button:first-child { grid-template-columns: minmax(max-content, 26px); }
 .day-tabs button:first-child small { justify-self: end; }
+/* Mobile : un glissement horizontal sur la page fait tourner le cube Liste / Carte. Le navigateur ne garde pour lui que le
+   défilement vertical (et le zoom) : il ne commence plus à faire défiler la page pendant le geste, qui suit le doigt dès le début.
+   Les blocs qui défilent eux-mêmes à l'horizontale (jours, notes…) et la carte gardent leur propre geste. */
+@media (max-width: 860px) {
+  main { touch-action: pan-y pinch-zoom; }
+}
