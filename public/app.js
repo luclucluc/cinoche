@@ -1690,8 +1690,26 @@ function placeDayInd() {
 // (500 films, des milliers d'éléments) : le retour à la liste, au doigt sur mobile, ne s'arrête plus.
 let renderGen = 0, listHtml = '', listIsFilms = false, filmsItems = null, filmsCache = null;
 const reusableFilms = () => (filmsCache && filmsCache.gen === renderGen - 1 && performance.now() - filmsCache.at < 120000 ? filmsCache : null);
+// Hauteur réelle de chaque film déjà affiché, retenue quand la liste est remplacée. Les films hors écran ne sont pas
+// mis en page (content-visibility) : sans elle, ceux au-dessus de l'écran comptent une hauteur estimée (74 px) et,
+// en remontant après un retour de la carte, prennent leur vraie hauteur un à un : la liste bougeait sous le doigt
+// (Safari ne compense pas ce décalage).
+const rowH = new Map();
+let rowW = 0;
+function keepRowHeights(list) {
+  if (rowW !== innerWidth) { rowH.clear(); rowW = innerWidth; }
+  for (const li of list.children) if (li.dataset.key && !li.classList.contains('open')) rowH.set(li.dataset.key, li.offsetHeight);
+}
+function applyRowHeights(list) {
+  if (rowW !== innerWidth) return;
+  for (const li of list.children) {
+    const h = rowH.get(li.dataset.key);
+    if (h) li.style.containIntrinsicSize = `auto ${h}px`;
+  }
+}
 function setList(joined, films, items) {
   const list = $('#list');
+  if (listIsFilms) keepRowHeights(list);
   if (films && !listIsFilms && filmsCache?.html === joined) list.replaceChildren(filmsCache.frag);
   else {
     if (!films && listIsFilms) {
@@ -1701,7 +1719,7 @@ function setList(joined, films, items) {
     }
     list.innerHTML = joined;
   }
-  if (films) { filmsCache = null; filmsItems = items; }
+  if (films) { filmsCache = null; filmsItems = items; applyRowHeights(list); }
   listHtml = joined;
   listIsFilms = films;
 }
