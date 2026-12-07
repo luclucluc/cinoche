@@ -18,6 +18,19 @@ if (FOLLOW_SHARE) history.replaceState(null, '', location.pathname + location.se
 
 const $ = (s) => document.querySelector(s);
 const POSTER = (p) => (p ? `https://fr.web.img3.acsta.net/c_160_213${p}` : '');
+// Affiche de la liste : case grise au format, puis l'image en fondu à son arrivée (opacité seule : le navigateur
+// l'anime sans redessiner la page). Une affiche déjà arrivée une fois s'affiche ensuite directement, sans fondu.
+const postersIn = new Set();
+const posterImg = (p) => {
+  const u = POSTER(p);
+  return u ? `<img src="${u}" alt="" loading="lazy" decoding="async"${postersIn.has(u) ? ' class="in"' : ''}>` : '';
+};
+document.addEventListener('load', (e) => {
+  const img = e.target;
+  if (img.tagName !== 'IMG' || !img.parentElement?.classList.contains('poster')) return;
+  postersIn.add(img.getAttribute('src'));
+  img.classList.add('in');
+}, true);
 const FILM_URL = (id) => `https://www.allocine.fr/film/fichefilm_gen_cfilm=${id}.html`;
 const CINE_URL = (id) => `https://www.allocine.fr/seance/salle_gen_csalle=${id}.html`;
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -1825,7 +1838,7 @@ function offRows(films) {
     const orig = m.originalTitle ? `<small>${esc(m.originalTitle)}</small>` : '';
     return `<li class="item off${state.open.has(key) ? ' open' : ''}" data-key="${key}">
     <div class="row film-row" role="button" tabindex="0">
-      <span class="poster" style="background-image:url('${POSTER(m.poster)}')"></span>
+      <span class="poster">${posterImg(m.poster)}</span>
       <span class="title with-fav"><span>${esc(m.title)}${orig}</span>${bookmark(m)}</span>
       <span class="who"><span>${esc(m.directors.slice(0, 2).join(', ') || '—')}</span><span class="year">${esc(m.year || '')}</span></span>
       <span class="year-col">${esc(m.year || '')}</span>
@@ -1853,7 +1866,7 @@ function movieRow(key, m, shows = []) {
   const orig = m.originalTitle ? `<small>${esc(m.originalTitle)}</small>` : '';
   return `<li class="item${open}" data-key="${key}">
     <div class="row film-row" role="button" tabindex="0">
-      <span class="poster${!ap && isNew(m) ? ' is-new' : ''}" style="background-image:url('${POSTER(m.poster)}')"${!ap && isNew(m) ? ' title="Nouveauté"' : ''}>${ap ? '<span class="ap-badge">Avant 1<sup>re</sup></span>' : ''}</span>
+      <span class="poster${!ap && isNew(m) ? ' is-new' : ''}"${!ap && isNew(m) ? ' title="Nouveauté"' : ''}>${posterImg(m.poster)}${ap ? '<span class="ap-badge">Avant 1<sup>re</sup></span>' : ''}</span>
       <span class="title with-fav">${ap ? '<span class="ap" title="Avant-première">Avant<br>première</span>' : ''}<span>${esc(m.title)}${orig}</span>${bookmark(m)}</span>
       <span class="who"><span>${esc(m.directors.slice(0, 2).join(', ') || '—')}</span><span class="year">${esc(m.year || '')}</span></span>
       <span class="year-col">${esc(m.year || '')}</span>

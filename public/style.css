@@ -355,7 +355,10 @@ main { padding: 0 var(--pad) 0 var(--gutter); min-width: 0; }
 /* pendant la fermeture : suit le fondu du film vers le fond de la page */
 #results:not(.map-mode) .item.closing > .film-row { background: var(--bg); box-shadow: calc(-1 * var(--gutter)) 0 0 var(--bg), var(--pad) 0 0 var(--bg); }
 #results:not(.map-mode) .item.open > .film-row:hover { background: var(--hover); box-shadow: calc(-1 * var(--gutter)) 0 0 var(--hover), var(--pad) 0 0 var(--hover); }
-.poster { width: var(--poster); aspect-ratio: 3 / 4; background: var(--hair) center / cover; }
+.poster { position: relative; overflow: hidden; width: var(--poster); aspect-ratio: 3 / 4; background: var(--hair); }
+.poster > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .35s ease-out; }
+.poster > img.in { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .poster > img { transition: none; } }
 .poster.cine { display: grid; place-items: center; background: var(--surface); font-size: var(--fs-text); }
 .title { font: 600 var(--fs-title)/1.2 var(--sans); letter-spacing: -0.01em; }
 /* Avant-première : mention verticale, lue de bas en haut, juste avant le titre */
