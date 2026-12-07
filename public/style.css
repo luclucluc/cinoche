@@ -1399,3 +1399,9 @@ html { touch-action: manipulation; } /* pas de zoom par double appui */
 }
 /* Fiche d'un film : moins de blanc sous la liste des horaires */
 .detail:has(> .by-time) { padding-bottom: 8px; }
+/* Mobile : moins de blanc sous les infos et sous la bande-annonce ouvertes, avant le filet des séances */
+@media (max-width: 860px) {
+  #results .info-open > .film-head { margin-bottom: 8px; }
+  #results .info-open > .film-head .facts { margin-bottom: 0; }
+  #results .trailer-open > .trailer-box { margin-bottom: 2px; }
+}
