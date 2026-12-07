@@ -88,7 +88,7 @@ const sortOptions = () => [
   ['title', 'Titre A → Z'],
 ];
 // Notes affichées (réglable dans Compte) ; toutes par défaut
-// Ordre des notes, réglable dans Compte → Affichage → Notes affichées (le tableau RATINGS est trié sur place)
+// Ordre des notes, réglable dans Compte → Affichage → Notes (le tableau RATINGS est trié sur place)
 const RATINGS_BASE = RATINGS.map((r) => r.key);
 function applyRatingsOrder() {
   const o = store.get('ratingsOrder', []);
@@ -97,6 +97,9 @@ function applyRatingsOrder() {
 }
 applyRatingsOrder();
 const visibleRatings = () => RATINGS.filter((r) => state.showRatings.has(r.key));
+// Tri par défaut : « Plus de cinémas », ou la note choisie dans Compte → Affichage → Notes → Classer les films par note
+// (si elle est toujours affichée)
+const defaultSort = () => (state.sortRating && state.showRatings.has(state.sortRating) ? state.sortRating : 'copies');
 
 const state = {
   tab: 'all',
@@ -111,7 +114,8 @@ const state = {
   langs: new Set(),
   genres: new Set(),
   formats: new Set(),
-  sort: 'copies',
+  sort: 'copies', // devient defaultSort() juste après
+  sortRating: store.get('sortRating', null), // note du tri par défaut (null : pas de classement par note)
   q: '',
   favs: new Set(store.get('favs', [])),
   favMovies: new Set(store.get('favMovies', [])), // films en favori (signet)
@@ -128,6 +132,8 @@ const state = {
   showOrder: store.get('showOrder', 'time'), // séances d'un film : 'time' (par horaire) ou 'cinema'
   selected: null,
 };
+
+state.sort = defaultSort();
 
 let cineMap = null;
 const hasCoords = (t) => t.lat != null && t.lon != null;
@@ -318,7 +324,7 @@ const FILTERS = {
   langs: { label: 'Langues', options: () => OPTIONS.langs.map((l) => [l, langLabel(l)]), none: 'Toutes', note: 'Langue originale du film.' },
   genres: { label: 'Genres', options: () => OPTIONS.genres.map((g) => [g, g]) },
   formats: { label: 'Format', options: () => OPTIONS.formats.map((f) => [f, FORMAT_LABEL[f] || f]) },
-  sort: { label: 'Tri', single: true, options: sortOptions, value: () => state.sort, set: (v) => (state.sort = v), def: 'copies', neutral: true },
+  sort: { label: 'Tri', single: true, options: sortOptions, value: () => state.sort, set: (v) => (state.sort = v), get def() { return defaultSort(); }, neutral: true },
   // Pastille VO / VF de la barre mobile (sur ordinateur : boutons de la colonne)
   version: { label: 'Version', single: true, options: () => [['', 'VO & VF'], ['VO', 'VO'], ['VF', 'VF']], value: () => state.version, set: (v) => { state.version = v; store.set('version', v); }, def: '' },
 };
@@ -1462,7 +1468,7 @@ function writeHash() {
   if (state.date !== 'week') h.set('d', state.date);
   if (state.tab !== 'all') h.set('tab', state.tab);
   if (state.view !== 'films') h.set('view', state.view);
-  if (state.sort !== 'copies') h.set('sort', state.sort);
+  if (state.sort !== defaultSort()) h.set('sort', state.sort);
   if (state.hours !== '0') h.set('hours', state.hours);
   for (const [p, k] of Object.entries(LIST_PARAMS)) if (state[k].size) h.set(p, [...state[k]].join(','));
   if (state.onlyFavs) h.set('fav', '1');
@@ -1629,7 +1635,7 @@ function render() {
     const clr = c.parentElement.querySelector('.chip-clear');
     if (clr) clr.hidden = !isActive(c.dataset.f);
   }
-  if (state.sort !== 'copies' && RATINGS.some((r) => r.key === state.sort) && !state.showRatings.has(state.sort)) state.sort = 'copies';
+  if (RATINGS.some((r) => r.key === state.sort) && !state.showRatings.has(state.sort)) state.sort = defaultSort();
   const isMap = state.view === 'map';
   updateFavBtn();
   $('#empty').textContent = state.onlyFavs && !state.favMovies.size ? 'Aucun favori pour l’instant : cliquez sur le signet d’un film pour l’ajouter.' : 'Aucune séance ne correspond à ces filtres.';
@@ -1662,7 +1668,7 @@ function render() {
     : '';
   $('#listHead').onclick = (e) => {
     const b = e.target.closest('[data-sort]');
-    if (b) { state.sort = state.sort === b.dataset.sort ? 'copies' : b.dataset.sort; render(); }
+    if (b) { const k = b.dataset.sort; state.sort = state.sort !== k ? k : k !== defaultSort() ? defaultSort() : 'copies'; /* second clic : retour au tri par défaut */ render(); }
   };
   $('#listHead').onchange = (e) => { if (e.target.id === 'sortSel') { state.sort = e.target.value; render(); } };
 
@@ -2532,8 +2538,14 @@ function renderPrefs() {
   $('#controlList').innerHTML =
     orderedKeys(keys).map((k) => `<div class="ctl-row" data-k="${k}"><label class="pop-opt"><input type="checkbox" value="${k}" ${state.hiddenControls.has(k) ? '' : 'checked'} /><span>${esc(labels[k])}</span></label><span class="ctl-drag" aria-label="Déplacer" title="Faire glisser pour changer l’ordre">≡</span></div>`).join('') +
     `<div class="ctl-row" data-k="pdf"><label class="pop-opt"><input type="checkbox" value="pdf" ${state.hiddenControls.has('pdf') ? '' : 'checked'} /><span>${esc(labels.pdf)}</span></label></div>`;
+  // Classer les films par note : un second bouton à droite de chaque note affichée (une seule à la fois)
+  const sortKey = defaultSort();
+  $('#sortRatingOn').checked = sortKey !== 'copies';
+  const pick = (r) =>
+    sortKey === 'copies' ? '' : `<label class="pop-opt sort-pick" title="Classer les films par cette note"><input type="radio" name="sortRating" value="${r.key}" aria-label="Classer les films par ${esc(r.title)}" ${sortKey === r.key ? 'checked' : ''} ${state.showRatings.has(r.key) ? '' : 'disabled'} /></label>`;
+  $('#sortRatingHead').hidden = sortKey === 'copies'; // titre de la colonne des boutons ronds, sur la ligne de la case
   $('#ratingList').innerHTML = RATINGS.map(
-    (r) => `<div class="ctl-row" data-k="${r.key}"><label class="pop-opt"><input type="checkbox" value="${r.key}" ${state.showRatings.has(r.key) ? 'checked' : ''} /><i class="rating-logo" data-k="${r.key}" aria-hidden="true">${LOGOS[r.key] || ''}</i><span>${esc(r.title.replace(/^Note /, '').replace(/^./, (c) => c.toUpperCase()))}</span></label><span class="ctl-drag" aria-label="Déplacer" title="Faire glisser pour changer l’ordre">≡</span></div>`
+    (r) => `<div class="ctl-row" data-k="${r.key}"><label class="pop-opt"><input type="checkbox" value="${r.key}" ${state.showRatings.has(r.key) ? 'checked' : ''} /><i class="rating-logo" data-k="${r.key}" aria-hidden="true">${LOGOS[r.key] || ''}</i><span>${esc(r.title.replace(/^Note /, '').replace(/^./, (c) => c.toUpperCase()))}</span></label>${pick(r)}<span class="ctl-drag" aria-label="Déplacer" title="Faire glisser pour changer l’ordre">≡</span></div>`
   ).join('');
   const count = (id) => Object.values(P.theaters).filter((t) => t.chain === id).length;
   $('#chainList').innerHTML = CHAINS.map(
@@ -3090,10 +3102,25 @@ function bindPrefs() {
 
   // Notes affichées
   $('#ratingList').onchange = (e) => {
+    if (e.target.name === 'sortRating') return setSortRating(e.target.value); // second bouton : note du classement
     e.target.checked ? state.showRatings.add(e.target.value) : state.showRatings.delete(e.target.value);
     store.set('ratings', RATINGS.map((r) => r.key).filter((k) => state.showRatings.has(k)));
+    if (e.target.value === state.sortRating) state.sort = defaultSort(); // la note du classement réaffichée (ou masquée)
     renderPrefs();
     render();
+  };
+
+  // Classer les films par note (tri par défaut, gardé d'une visite à l'autre)
+  const setSortRating = (k) => {
+    state.sortRating = k;
+    store.set('sortRating', k);
+    state.sort = defaultSort();
+    renderPrefs();
+    render();
+  };
+  $('#sortRatingOn').onchange = (e) => {
+    const cur = RATINGS.find((r) => r.key === state.sort && state.showRatings.has(r.key)); // tri par note déjà choisi : on le garde
+    setSortRating(e.target.checked ? (cur || visibleRatings()[0])?.key || null : null);
   };
 
   // Enseignes masquées

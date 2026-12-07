@@ -1288,12 +1288,20 @@ html { touch-action: manipulation; } /* pas de zoom par double appui */
 .map-locate svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; }
 .map-locate svg .dot { fill: currentColor; stroke: none; }
 .map-locate a.busy svg { animation: sync-spin 1s linear infinite; }
-/* Réglages, « Notes affichées » : le logo de chaque site devant son nom (même hauteur que dans la liste des films) */
+/* Réglages, « Notes » : le logo de chaque site devant son nom (même hauteur que dans la liste des films) */
 #ratingList .rating-logo { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 30px; font-style: normal; }
 #ratingList .rating-logo svg { display: block; height: 13px; width: auto; max-width: 30px; }
 #ratingList .rating-logo[data-k='imdb'] svg { height: 11px; }
-#ratingList .rating-logo[data-k='sc'] svg, #ratingList .rating-logo[data-k='mc'] svg, #ratingList .rating-logo[data-k='rt'] svg { height: 15.6px; }
-#ratingList .rating-logo[data-k='press'] svg, #ratingList .rating-logo[data-k='spect'] svg { height: 17px; }
+#ratingList .rating-logo:is([data-k='sc'], [data-k='mc'], [data-k='rt']) svg { height: 15.6px; }
+#ratingList .rating-logo:is([data-k='press'], [data-k='spect']) svg { height: 17px; }
+/* « Classer les films par note » : au-dessus de la liste ; la note choisie se coche à droite de sa ligne */
+.sort-rating { display: flex; align-items: center; margin-bottom: 10px; }
+.sort-rating > .pop-opt { flex: 1; min-width: 0; }
+#ratingList .sort-pick { flex: none; padding: 6px 4px; }
+/* titre de la colonne des boutons ronds, sur la ligne « Classer les films par note », aligné à droite sur eux (la poignée ≡ fait 40 px) */
+.sort-rating .rating-head { flex: none; padding-right: 40px; font-size: var(--fs-small); color: var(--muted); }
+.sort-rating .rating-head[hidden] { display: none; }
+#ratingList .sort-pick:has(input:disabled) { visibility: hidden; }
 #ratingList .rating-logo[data-k='lb'] svg { height: 8px; }
 /* Réglages, « Boutons affichés » : poignée ≡ pour changer l'ordre */
 .ctl-row { display: flex; align-items: center; }
