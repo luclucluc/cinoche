@@ -94,7 +94,7 @@ Les bibliothèques ne sont chargées qu'à l'ouverture de la vue Carte.
 ## Hébergement (GitHub Pages)
 
 Le workflow [.github/workflows/deploy.yml](.github/workflows/deploy.yml) récupère les séances puis publie `public/` sur GitHub Pages :
-- chaque nuit (cron à 3 h 30 UTC) ;
+- chaque nuit (cron à 3 h 30 UTC), plus le lundi soir et le mardi après-midi, quand les salles publient la semaine qui commence le mercredi ;
 - à chaque push sur `main` ;
 - à la demande (onglet Actions → « Run workflow »).
 

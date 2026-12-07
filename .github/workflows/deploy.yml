@@ -3,6 +3,10 @@ name: Mise à jour et déploiement
 on:
   schedule:
     - cron: '30 3 * * *' # chaque nuit vers 4 h 30 / 5 h 30 (heure de Paris)
+    # Les salles publient la semaine suivante (à partir du mercredi) le lundi après-midi ou le mardi :
+    # passages supplémentaires pour ne pas rester jusqu'au lendemain avec un programme qui s'arrête au mardi.
+    - cron: '0 19 * * 1' # lundi soir
+    - cron: '0 15 * * 2' # mardi après-midi
   workflow_dispatch: # bouton « Run workflow » dans l'onglet Actions
   push:
     branches: [main]
