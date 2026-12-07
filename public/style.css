@@ -1397,3 +1397,5 @@ html { touch-action: manipulation; } /* pas de zoom par double appui */
   .day-tabs button + button + button { margin-left: var(--dgap); }
   .show-row .sr-time { justify-self: center; }
 }
+/* Fiche d'un film : moins de blanc sous la liste des horaires */
+.detail:has(> .by-time) { padding-bottom: 8px; }
