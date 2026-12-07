@@ -1452,6 +1452,7 @@ function bindControls() {
       e.stopPropagation();
       const li = dayTab.closest('.item'), it = current.byKey.get(li.dataset.key);
       dayTab.closest('.by-time').outerHTML = showsByTime(it.shows, dayTab.dataset.showDay);
+      spaceDays(li);
       return;
     }
     const mfav = e.target.closest('.mfav');
@@ -2008,7 +2009,7 @@ function fillDetail(li) {
   const it = current.byKey.get(li.dataset.key);
   if (!it) return;
   const box = li.querySelector('.detail');
-  requestAnimationFrame(() => alignInfoCols(box)); // après affichage du détail
+  requestAnimationFrame(() => { alignInfoCols(box); spaceDays(box); }); // après affichage du détail
 
   if (it.off) {
     const why = P.movies[it.m.id] ? 'Aucune séance à venir ne correspond à vos filtres.' : 'Aucune séance prévue à Paris cette semaine.';
@@ -2321,6 +2322,17 @@ function togglePanel(box, kind) {
   bt.animate([{ paddingTop: open ? without : withPanel }, { paddingTop: open ? withPanel : without }], PANEL_ANIM);
 }
 
+// Mobile : 1er jour centré sous l'affiche, 2e jour sur la colonne des cinémas ; les jours suivants reprennent le blanc
+// qui sépare les deux premiers (il dépend de la largeur du 1er jour : MAR est plus large que LUN)
+function spaceDays(root) {
+  if (!MOBILE.matches) return;
+  for (const tabs of root.querySelectorAll('.day-tabs')) {
+    const [a, b] = tabs.children;
+    if (!a || !b) continue;
+    const label = (btn) => { const r = document.createRange(); r.selectNodeContents(btn); return r.getBoundingClientRect(); };
+    tabs.style.setProperty('--dgap', `${label(b).left - label(a).right}px`);
+  }
+}
 function alignInfoCols(root = document) {
   const wide = matchMedia('(min-width: 861px)').matches && state.view !== 'map';
   for (const head of root.querySelectorAll('.film-head')) {

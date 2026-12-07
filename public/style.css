@@ -1387,3 +1387,13 @@ html { touch-action: manipulation; } /* pas de zoom par double appui */
 @media (max-width: 860px) {
   main { touch-action: pan-y pinch-zoom; }
 }
+/* Mobile : 1er jour et heures des séances centrés sous l'affiche ; le 2e jour reste sur la colonne du texte (cinémas),
+   et les jours suivants gardent entre eux le même blanc qu'entre les deux premiers (blanc mesuré dans spaceDays) */
+@media (max-width: 860px) {
+  .day-tabs { --dgap: calc((var(--poster) - 26px) / 2 + var(--pgap)); }
+  .day-tabs button { width: auto; grid-template-columns: max-content; }
+  .day-tabs button:first-child { width: var(--poster); margin-right: var(--pgap); justify-content: center; }
+  .day-tabs button:first-child small { justify-self: center; }
+  .day-tabs button + button + button { margin-left: var(--dgap); }
+  .show-row .sr-time { justify-self: center; }
+}
