@@ -1928,7 +1928,7 @@ function fillDetail(li) {
     box.innerHTML =
       // Mobile : infos repliées derrière ce bouton, les horaires d'abord
       `<button class="info-toggle" aria-expanded="false"><span>Infos</span></button>` +
-      // Bande-annonce (YouTube, via MK2) : sur la même ligne, calée à droite ; la vidéo n'est chargée qu'à l'ouverture
+      // Bande-annonce (YouTube, via MK2) : sur la même ligne, juste à droite d’« Infos » ; la vidéo n'est chargée qu'à l'ouverture
       (m.trailer ? `<button class="trailer-toggle" aria-expanded="false">Bande-annonce</button>` : '') +
       `<div class="film-head"><div class="film-main">` +
       (m.cast.length ? `<p class="credits">Avec ${m.cast.map(esc).join(', ')}</p>` : '') +

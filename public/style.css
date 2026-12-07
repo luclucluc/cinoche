@@ -1208,13 +1208,13 @@ html { touch-action: manipulation; } /* pas de zoom par double appui */
   .info-toggle > span::after { content: "+"; font-size: 1.15em; line-height: 1; width: 1em; text-align: center; transition: none; transform: none; }
   .info-open > .info-toggle > span::after { content: "\2212"; transform: none; }
 }
-/* Fiche film (ordinateur et mobile) : « Bande-annonce » sur la ligne d'« Infos », calée à droite, avec son + ;
+/* Fiche film (ordinateur et mobile) : « Bande-annonce » sur la ligne d'« Infos », juste à sa droite (calé à gauche), avec son + ;
    « Infos » garde alors son + juste à côté. La vidéo se déplie sous la ligne, comme les infos. */
 @media all {
   .detail.has-trailer { position: relative; }
   .has-trailer > .info-toggle > span::after { margin-left: 0; }
   .trailer-toggle {
-    display: flex; align-items: center; gap: 6px; position: absolute; top: 0; right: 0; z-index: 1;
+    display: flex; align-items: center; gap: 6px; position: absolute; top: 0; left: 5.3em; z-index: 1;
     margin: 0; padding: 8px 0; border: 0; border-top: 1px solid transparent; background: none; color: var(--ink); font: var(--fs-text) var(--sans);
   }
   .trailer-toggle::after { content: "+"; font-size: 1.15em; line-height: 1; width: 1em; text-align: center; }
@@ -1356,9 +1356,9 @@ html { touch-action: manipulation; } /* pas de zoom par double appui */
   .info-toggle:hover { color: var(--muted); }
   .detail:not(.info-open) > .film-head { display: none; }
   .info-open > .film-head { margin: 6px 0 14px; }
-  /* juste à droite d'« Infos + » ; hauteur laissée à sa place dans le flux (sous « Infos »), remontée de sa propre hauteur
+  /* aligné sur le titre du film (marge de la ligne + affiche + espace) ; hauteur laissée à sa place dans le flux (sous « Infos »), remontée de sa propre hauteur
      (celle d'« Infos ») : elle suit le mouvement d'« Infos » quand la fiche s'ouvre */
-  .trailer-toggle { top: auto; right: auto; left: calc(8px + 6em); padding: 9px 0; transform: translateY(-100%); cursor: pointer; }
+  .trailer-toggle { top: auto; right: auto; left: calc(8px + var(--poster) + 20px); padding: 9px 0; transform: translateY(-100%); cursor: pointer; }
   /* filet au-dessus et en dessous de la ligne Infos / Bande-annonce : le second est porté
      par le haut des séances, il descend avec les infos ou la vidéo ouvertes */
   .detail:has(> .info-toggle) > .by-time { border-top: 1px solid var(--hair); }
@@ -1368,3 +1368,14 @@ html { touch-action: manipulation; } /* pas de zoom par double appui */
 /* « Infos » : seul le mot et son +/− répondent au clic, pas toute la ligne (qui porte le filet) */
 .info-toggle { pointer-events: none; }
 .info-toggle > span { display: inline-flex; align-items: center; gap: 6px; padding: 8px 0; margin: -8px 0; pointer-events: auto; cursor: pointer; }
+/* Mobile : « Bande-annonce » sur la colonne des notes (et du titre), à droite de l'affiche ; « Infos » reste sous l'affiche */
+@media (max-width: 860px) { .trailer-toggle { left: calc(var(--poster) + 14px); } }
+/* Mobile : noms des cinémas des séances sur la même colonne (le 2e jour aussi, pour rester aligné sur eux) */
+@media (max-width: 860px) {
+  .show-row { grid-template-columns: var(--poster) minmax(0, 1fr) auto; }
+  .day-tabs button { width: calc(var(--poster) + 14px); }
+}
+/* Ordinateur et mobile : le 1er jour (souvent étroit : LUN, JEU, DIM) calé à droite d'une colonne de la largeur des plus larges (MAR, MER),
+   pour garder le même blanc entre lui et le 2e jour qu'entre les autres jours */
+.day-tabs button:first-child { grid-template-columns: minmax(max-content, 26px); }
+.day-tabs button:first-child small { justify-self: end; }
