@@ -1966,7 +1966,7 @@ function movieRow(key, m, shows = []) {
   const orig = m.originalTitle ? `<small>${esc(m.originalTitle)}</small>` : '';
   return `<li class="item${open}" data-key="${key}">
     <div class="row film-row" role="button" tabindex="0">
-      <span class="poster${!ap && isNew(m) ? ' is-new' : ''}"${!ap && isNew(m) ? ' title="Nouveauté"' : ''}>${posterImg(m.poster)}${ap ? '<span class="ap-badge">Avant 1<sup>re</sup></span>' : ''}</span>
+      <span class="poster">${posterImg(m.poster)}${ap ? '<span class="ap-badge">Avant 1<sup>re</sup></span>' : ''}</span>
       <span class="title with-fav">${ap ? '<span class="ap" title="Avant-première">Avant<br>première</span>' : ''}<span>${esc(m.title)}${orig}</span>${bookmark(m)}</span>
       <span class="who"><span>${esc(m.directors.slice(0, 2).join(', ') || '—')}</span><span class="year">${esc(m.year || '')}</span></span>
       <span class="year-col">${esc(m.year || '')}</span>
