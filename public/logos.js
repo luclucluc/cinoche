@@ -12,3 +12,14 @@ export const LOGOS = {
   mc: `<svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M11.99 0A12 12 0 1 0 24 12v-0.014A12 12 0 0 0 11.99 0Zm-0.055 2.564a9.399 9.399 0 0 1 9.407 9.389v0.01a9.399 9.399 0 1 1 -9.408 -9.399Zm-1.61 17.198 2.046 -2.046 -3.94 -3.94c-0.165 -0.166 -0.345 -0.373 -0.442 -0.608 -0.221 -0.47 -0.318 -1.203 0.221 -1.742 0.664 -0.664 1.548 -0.387 2.406 0.47l3.788 3.788 2.046 -2.046 -3.954 -3.954a2.48 2.48 0 0 1 -0.456 -0.622c-0.263 -0.539 -0.25 -1.216 0.235 -1.7 0.677 -0.678 1.562 -0.429 2.544 0.553l3.677 3.677 2.046 -2.046 -3.982 -3.982c-2.018 -2.018 -3.912 -1.949 -5.212 -0.65 -0.498 0.499 -0.802 1.024 -0.954 1.618a4.026 4.026 0 0 0 -0.055 1.686l-0.027 0.028c-0.996 -0.414 -2.13 -0.166 -3 0.705 -1.162 1.161 -1.12 2.392 -0.982 3.11l-0.042 0.043 -1.009 -0.816 -1.77 1.77a64.1 64.1 0 0 1 2.213 2.1z"/></svg>`,
   rt: `<svg viewBox="0 0 138.8 141.2" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="9" stroke-miterlimit="10" d="M20.2,40.8c-28.2,27.7-13.7,61-5.8,72,35.3,41.9,92.8,25.3,111.9-5.9,4.8-8.2,22.6-53.5-24-78.1l-22.2-3.4-42.6,9L20.2,40.8Z"/><path fill="currentColor" d="M39.4,8.6l9-5.3,6.8,15.5c3.8-6.4,13.8-16.3,24.9-4.7-4.7,1.3-7.5,3.9-7.7,8.5,15.1-4.2,31.3,3.2,33.5,9.1-11-4.3-27.7,10.3-41.8,2.3,0,15-12.6,16.6-19.9,17.1,2.1-5,5.6-10,1.5-15-7.6,8.2-13.9,10.7-33.2,4.7,4.9-1.7,14.9-11.4,24.5-11.5-6.8-2.4-12.3-2.1-17.8-1.4,2.9-4,12.1-15.2,28.6-8.5L39.4,8.6Z"/></svg>`,
 };
+
+// Liste des films : chaque logo n'est dessiné qu'une fois, dans une planche cachée (LOGO_SPRITE, ajoutée à la page),
+// et chaque note y renvoie par <use>. Recopier les tracés dans chaque film pesait plus de 2 Mo pour 500 films
+// (trois quarts de la liste) et ralentissait chaque affichage de la liste.
+const parts = Object.fromEntries(Object.entries(LOGOS).map(([k, s]) => {
+  const [, attrs, inner] = s.match(/^<svg([^>]*)>([\s\S]*)<\/svg>$/);
+  return [k, { attrs, inner, viewBox: attrs.match(/viewBox="([^"]+)"/)[1] }];
+}));
+export const LOGO_SPRITE = `<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">${Object.entries(parts)
+  .map(([k, p]) => `<symbol id="lg-${k}" viewBox="${p.viewBox}">${p.inner}</symbol>`).join('')}</svg>`;
+export const LOGO_USE = Object.fromEntries(Object.entries(parts).map(([k, p]) => [k, `<svg${p.attrs}><use href="#lg-${k}"/></svg>`]));
