@@ -6,7 +6,7 @@ import { CARDS, acceptsCard } from './cards.js';
 import { CHAINS, chainOf } from './chains.js';
 import * as sync from './sync.js';
 import { SYNC } from './config.js';
-import { LOGOS } from './logos.js';
+import { LOGOS, LOGO_SPRITE, LOGO_USE } from './logos.js';
 
 // Lien de synchronisation d'un autre appareil (#sync=CLÉ) : capturé avant que l'URL ne soit
 // réécrite par les filtres, puis retiré de la barre d'adresse
@@ -151,6 +151,7 @@ const IS_APP = navigator.standalone === true || matchMedia('(display-mode: stand
 document.documentElement.classList.toggle('is-app', IS_APP);
 
 async function init() {
+  document.body.insertAdjacentHTML('afterbegin', LOGO_SPRITE); // logos des notes, dessinés une fois pour toute la liste
   stripHover();
   addEventListener('load', stripHover); // feuilles chargées plus tard (carte)
   applyTheme(store.get('theme', null));
@@ -1767,7 +1768,7 @@ function ratingCells(m) {
     if (v == null) return `<span class="cell na" title="${esc(r.title)}">–</span>`;
     // note presse : ouvre la fenêtre des critiques (extraits, notes, liens vers les articles)
     // <i> : logo de la source, visible seulement sur mobile (sur ordinateur, l'en-tête des colonnes le donne)
-    const lab = `<i data-k="${r.key}">${LOGOS[r.key] || esc(r.short || r.label)}</i>`;
+    const lab = `<i data-k="${r.key}">${LOGO_USE[r.key] || esc(r.short || r.label)}</i>`; // renvoi vers la planche des logos
     if (r.key === 'press') return `<button class="cell press-cell${tier(r, v)}" data-press="${m.id}" title="Voir les critiques presse">${lab}${esc(r.fmt(v))}</button>`;
     return `<span class="cell${tier(r, v)}" title="${esc(r.title)}">${lab}${esc(r.fmt(v))}</span>`;
   }).join('')}</span>`;
