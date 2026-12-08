@@ -624,6 +624,7 @@ body.no-scroll { overflow: hidden; }
   :root { --fs-title: calc(17px * var(--fs-k)); }
   .title { line-height: 1.08; } /* titres sur deux lignes plus serrés */
   .who { flex-direction: row; gap: 10px; align-items: baseline; font-size: var(--fs-text); }
+  .film-row .who { margin-top: -3px; } /* blanc entre titre et réalisateur réduit de moitié (6 → 3 px) */
   /* Notes sur une seule ligne : elles débordent jusqu'au bord de l'écran et glissent horizontalement */
   .cells { display: flex; flex-wrap: nowrap; align-items: center; gap: 4px 14px; margin-top: 4px; margin-right: calc(-1 * var(--pad)); padding-right: var(--pad); overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
   .cells::-webkit-scrollbar { display: none; }
