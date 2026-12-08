@@ -96,14 +96,22 @@ async function communesOf(dep) {
   return (await res.json()).map((c) => ({ name: c.nom, zips: c.codesPostaux }));
 }
 
-// Commune → ville Allociné : nom identique, ou à défaut même code postal et nom proche
+// Commune → ville Allociné : nom identique, ou à défaut même code postal et nom proche.
+// Allociné garde parfois un ancien nom plus court (« Saint-Ouen » pour Saint-Ouen-sur-Seine) :
+// si rien ne correspond, on réessaie en retirant les derniers segments du nom (même code postal exigé).
 async function resolveCity({ name, zips }) {
-  const data = await get(`/_/localization_city/${encodeURIComponent(name)}`);
-  if (!data?.values) return undefined; // échec réseau : ne pas mettre en cache
-  const cities = (data.values.cities || []).map((c) => c.node).filter((c) => zips.includes(String(c.zip)));
-  const n = norm(name);
-  const city = cities.find((c) => norm(c.name) === n) || cities.find((c) => norm(c.name).startsWith(n) || n.startsWith(norm(c.name)));
-  return city ? { id: city.id, name: city.name } : null;
+  const parts = name.split('-');
+  for (let k = parts.length; k >= 1; k--) {
+    const q = parts.slice(0, k).join('-');
+    if (k < parts.length && (q.length < 4 || /^(sur|sous|en|le|la|les|lès|de|du|des|aux)$/i.test(parts[k - 1]))) continue;
+    const data = await get(`/_/localization_city/${encodeURIComponent(q)}`);
+    if (!data?.values) return undefined; // échec réseau : ne pas mettre en cache
+    const cities = (data.values.cities || []).map((c) => c.node).filter((c) => zips.includes(String(c.zip)));
+    const n = norm(q);
+    const city = cities.find((c) => norm(c.name) === n) || (k === parts.length && cities.find((c) => norm(c.name).startsWith(n) || n.startsWith(norm(c.name))));
+    if (city) return { id: city.id, name: city.name };
+  }
+  return null;
 }
 
 const decode = (s) =>
