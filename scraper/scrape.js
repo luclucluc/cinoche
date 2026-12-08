@@ -96,6 +96,10 @@ async function communesOf(dep) {
   return (await res.json()).map((c) => ({ name: c.nom, zips: c.codesPostaux }));
 }
 
+// Version de resolveCity : l'incrémenter quand sa logique change fait revérifier tout de suite
+// les communes enregistrées comme absentes d'Allociné (sinon revérifiées au bout de 30 jours).
+const RESOLVER_V = 2;
+
 // Commune → ville Allociné : nom identique, ou à défaut même code postal et nom proche.
 // Allociné garde parfois un ancien nom plus court (« Saint-Ouen » pour Saint-Ouen-sur-Seine) :
 // si rien ne correspond, on réessaie en retirant les derniers segments du nom (même code postal exigé).
@@ -238,14 +242,14 @@ async function main() {
     // Entrée en cache : { id, name } ou { none: date } (absente d'Allociné, revérifiée après 30 jours)
     const unknown = communes.filter((c) => {
       const e = zones.cities[key(c)];
-      return !e || (e.none && Date.now() - e.none > 30 * 864e5);
+      return !e || (e.none && (e.r !== RESOLVER_V || Date.now() - e.none > 30 * 864e5));
     });
     if (unknown.length) console.log(`▸ Résolution de ${unknown.length} communes sur Allociné…`);
     let failed = 0;
     await pool(unknown, CONCURRENCY, async (c) => {
       const r = await resolveCity(c);
       if (r === undefined) failed++;
-      else zones.cities[key(c)] = r || { none: Date.now() };
+      else zones.cities[key(c)] = r || { none: Date.now(), r: RESOLVER_V };
     });
     if (failed) console.warn(`  ✗ ${failed} commune(s) non résolues (réseau), nouvel essai au prochain passage`);
     const seen = new Set();
