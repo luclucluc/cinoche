@@ -61,11 +61,24 @@ jobs:
           key: notes-${{ github.run_id }}
           restore-keys: notes-
 
+      # Programme en ligne, gardé de côté pour le comparer au nouveau (voir l'étape « Changements »)
+      - name: Programme en ligne avant mise à jour
+        if: steps.mode.outputs.scrape == 'true'
+        continue-on-error: true
+        run: curl -sf "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/data/programme.json" -o "$RUNNER_TEMP/prev-programme.json"
+
       - name: Récupération des séances, géocodage et notes
         if: steps.mode.outputs.scrape == 'true'
         run: npm run scrape
         env:
           TZ: Europe/Paris
+
+      # Mesure : séances ajoutées ou retirées depuis le passage précédent, jour par jour (résumé du passage
+      # dans l'onglet Actions). Sert à choisir la fréquence des mises à jour ; ne bloque jamais le déploiement.
+      - name: Changements depuis le programme en ligne
+        if: steps.mode.outputs.scrape == 'true'
+        continue-on-error: true
+        run: node .github/scripts/compare-programme.mjs "$RUNNER_TEMP/prev-programme.json" public/data/programme.json
 
       # Version des fichiers dans les liens : le navigateur ne mélange jamais une nouvelle page
       # avec une ancienne feuille de style ou d'anciens scripts (cache de 10 min de GitHub Pages)
