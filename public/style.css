@@ -1406,3 +1406,10 @@ html { touch-action: manipulation; } /* pas de zoom par double appui */
   #results .info-open > .film-head .facts { margin-bottom: 0; }
   #results .trailer-open > .trailer-box { margin-bottom: 2px; }
 }
+
+/* Film marqué comme vu : bandes de sa ligne aspirées vers le bouton « Films vus » (effet génie, voir suckIntoSeen) */
+.genie { position: fixed; inset: 0; z-index: 1000; pointer-events: none; overflow: hidden; }
+
+/* Onglet App : pictogrammes des boutons à toucher, dans le texte des étapes */
+.install-steps .ico { width: 1.25em; height: 1.25em; vertical-align: -.3em; margin: 0 1px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.install-steps .ico .dot { fill: currentColor; stroke: none; }

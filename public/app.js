@@ -1465,11 +1465,23 @@ function bindControls() {
       else state.favMovies.add(id);
       store.set('favMovies', [...state.favMovies]);
       store.set('seen', state.seen);
+      // Film tout juste vu : sa ligne quitte la liste, aspirée vers le bouton « Films vus »
+      const row = state.seen[id] && !state.q && $('#list').querySelector(`.item[data-key="m${CSS.escape(id)}"]`);
+      if (row) {
+        filmsCache = null;
+        current.byKey.delete('m' + id);
+        state.open.delete('m' + id);
+        for (const b of document.querySelectorAll(`.mfav[data-id="${id}"]`)) b.outerHTML = bookmark(P.movies[id] || { id });
+        updateFavBtn();
+        suckIntoSeen(row, updateSeenBtn);
+        return;
+      }
       updateSeenBtn();
       // Hors « mes favoris », pas besoin de tout redessiner : on met à jour les signets sur place
       // (la liste et la position de défilement ne bougent pas)
       if (state.onlyFavs) render();
       else {
+        filmsCache = null; // l'ordre a changé (favoris en tête) : pas de reprise de la liste mise de côté
         for (const b of document.querySelectorAll(`.mfav[data-id="${id}"]`)) b.outerHTML = bookmark(P.movies[id] || offMovies.get(id) || { id });
         updateFavBtn();
       }
@@ -1611,6 +1623,7 @@ function filteredShows() {
     if (state.genres.size && !m.genres.some((g) => state.genres.has(g))) return false;
     if (q && !m._q.includes(q) && !t._q.includes(q)) return false;
     if (state.onlyFavs && !state.favMovies.has(m.id)) return false;
+    if (!q && state.seen[m.id]) return false; // films vus : rangés dans « Films vus » (une recherche les retrouve)
     if (isHiddenMovie(m)) { hiddenSeen.add(m.id); return false; } // en dernier : compte les films réellement masqués
     return true;
   });
@@ -1822,8 +1835,12 @@ function groupByMovie(shows) {
     title: (a, b) => a.m.title.localeCompare(b.m.title, 'fr'),
     ...Object.fromEntries(RATINGS.map((r) => [r.key, byRating(r.key)])),
   }[state.sort] || ((a, b) => b.theaters.size - a.theaters.size);
-  // Les films en favori passent en tête, dans l'ordre du tri choisi
-  list.sort(by); // les favoris restent à leur place (bouton « Favoris » pour les isoler)
+  list.sort(by);
+  // Les films en favori (encore à l'affiche) passent en tête, le dernier ajouté tout en haut
+  // (state.favMovies garde l'ordre d'ajout : un film retiré puis remis repasse en dernier)
+  const favRank = new Map([...state.favMovies].reverse().map((id, i) => [id, i]));
+  const rank = (x) => favRank.get(x.m.id) ?? Infinity;
+  if (state.tab !== 'retro' && favRank.size) list.sort((a, b) => (rank(a) - rank(b)) || 0); // tri stable : le reste garde l'ordre choisi
 
   const card = (x) => {
     const key = 'm' + x.m.id;
@@ -2360,6 +2377,113 @@ function markSeen(id) {
   };
 }
 const saveSeen = () => { store.set('seen', state.seen); updateSeenBtn(); };
+
+// Effet « génie » (fenêtre réduite dans le Dock sur Mac). La ligne du film est découpée en fines bandes horizontales.
+// Un entonnoir courbe relie la ligne à l'icône du bouton « Films vus » : ses bords suivent une courbe en S (smoothstep)
+// entre la largeur de la ligne et celle de l'icône. 1) le bord de la ligne côté bouton est tiré jusqu'à l'icône : la
+// ligne s'étire dans l'entonnoir, chaque bande prenant la largeur de la courbe là où elle passe ; 2) elle s'y engouffre.
+// Calculé à chaque image (requestAnimationFrame) : la déformation reste continue d'une bande à l'autre.
+// La place laissée dans la liste se referme ensuite ; le compteur du bouton change à l'arrivée.
+function suckIntoSeen(li, done) {
+  const target = ['#topSeenBtn', '#seenBtn'].map((s) => $(s)).find((b) => b && b.getClientRects().length && b.offsetWidth);
+  const r = li.getBoundingClientRect();
+  let left = 2; // la place refermée et le film arrivé au bouton
+  const finish = () => {
+    if (--left) return;
+    done?.();
+    if (!$('#list .item:not(.off)')) render(); // liste vide : message « aucun film »
+  };
+  // Hauteur : la place se referme (sans effet si l'utilisateur préfère moins d'animations)
+  const collapse = (delay) => {
+    li.style.overflow = 'hidden';
+    li.style.contentVisibility = 'visible';
+    const a = li.animate([{ height: r.height + 'px' }, { height: '0px', borderBottomWidth: '0px' }],
+      { duration: 280, delay, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'forwards' });
+    a.onfinish = () => { li.remove(); finish(); };
+  };
+  if (reducedMotion() || !target || r.bottom < 0 || r.top > innerHeight) { left = 1; collapse(0); return; }
+
+  const icon = target.querySelector('svg') || target;
+  const t = icon.getBoundingClientRect();
+  const tx = t.left + t.width / 2, ty = t.top + t.height / 2, tw = t.width * 0.6;
+  const tL = tx - tw / 2, tR = tx + tw / 2; // bouche de l'entonnoir, dans l'icône
+  const listR = $('#list').getBoundingClientRect();
+  const fill = 'var(--active)'; // fond « soulevé » (comme une ligne ouverte) : la forme se détache de la page
+  const up = ty < r.top + r.height / 2; // le bouton est-il au-dessus ? (mobile : barre du haut)
+  const dist = (y) => (up ? y - ty : ty - y); // distance au bouton, le long de l'axe vertical
+  const A0 = Math.max(dist(up ? r.top : r.bottom), 0); // bord de la ligne le plus proche du bouton
+  const A1 = Math.max(dist(up ? r.bottom : r.top), r.height + 80); // et le plus éloigné
+  // La ligne s'étire jusqu'à toute la distance au bouton : des bandes d'environ 4 px une fois étirées
+  const N = Math.max(24, Math.min(100, Math.round(A1 / 4)));
+  const sh = r.height / N;
+  const smooth = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
+  const easeInOut = (x) => (x < 0.5 ? 2 * x * x : 1 - (-2 * x + 2) ** 2 / 2);
+  const easeIn = (x) => x * x * x;
+  const DUR = 720;
+
+  const layer = document.createElement('div');
+  layer.className = 'genie';
+  layer.setAttribute('aria-hidden', 'true');
+  const strips = [];
+  for (let i = 0; i < N; i++) {
+    const el = document.createElement('div');
+    el.style.cssText = `position:absolute;left:${r.left}px;top:${r.top + i * sh}px;width:${r.width}px;height:${sh}px;overflow:hidden;background:${fill};transform-origin:0 0;will-change:transform,opacity`;
+    const ol = document.createElement('ol');
+    ol.className = 'list';
+    ol.style.cssText = `position:absolute;margin:0;left:${listR.left - r.left}px;width:${listR.width}px;top:${-i * sh}px;background:${fill}`;
+    const c = li.cloneNode(true);
+    c.style.contentVisibility = 'visible';
+    ol.appendChild(c);
+    el.appendChild(ol);
+    layer.appendChild(el);
+    const cy = r.top + (i + 0.5) * sh;
+    // u : position dans la ligne, de 0 (côté bouton) à 1 ; pour le haut et le bas de la bande
+    strips.push({ el, top: r.top + i * sh, u1: up ? i / N : 1 - i / N, u2: up ? (i + 1) / N : 1 - (i + 1) / N });
+  }
+  document.body.appendChild(layer);
+  li.style.visibility = 'hidden';
+  collapse(DUR * 0.45); // la place se referme une fois le film bien engagé vers le bouton
+
+  const t0 = performance.now();
+  const frame = (now) => {
+    const p = Math.min(1, (now - t0) / DUR);
+    // 1) le bord proche est tiré jusqu'au bouton : la ligne s'étire et se courbe en entonnoir
+    const bend = easeInOut(Math.min(1, p / 0.45));
+    // 2) puis tout s'engouffre dans l'icône
+    const suck = easeIn(Math.max(0, (p - 0.3) / 0.7));
+    const nearA = A0 * (1 - bend); // distance au bouton du bord proche
+    const span = A1 - nearA; // hauteur occupée par la ligne étirée
+    // Bords de l'entonnoir à la distance a du bouton (courbe en S, appliquée peu à peu pendant la phase 1)
+    const edges = (a) => {
+      const f = smooth(a / A1);
+      return [r.left + (tL + (r.left - tL) * f - r.left) * bend, r.right + (tR + (r.right - tR) * f - r.right) * bend];
+    };
+    const leftPts = [], rightPts = []; // contour de l'entonnoir : la couche est découpée dessus (bords lisses)
+    for (const s of strips) {
+      const a1 = nearA + s.u1 * span - suck * A1, a2 = nearA + s.u2 * span - suck * A1;
+      if (a1 <= 0 && a2 <= 0) { s.el.style.opacity = '0'; continue; }
+      const b1 = Math.max(0, a1), b2 = Math.max(0, a2);
+      const [L1, R1] = edges(b1), [L2, R2] = edges(b2);
+      const y1 = up ? ty + b1 : ty - b1, y2 = up ? ty + b2 : ty - b2;
+      leftPts.push(`${L1}px ${y1}px`, `${L2}px ${y2}px`);
+      rightPts.push(`${R1}px ${y1}px`, `${R2}px ${y2}px`);
+      // Chaque bande devient un parallélogramme qui suit la pente de la courbe, un peu trop large pour couvrir
+      // l'entonnoir (le découpage de la couche donne le bord exact) et un peu trop haute (pas de fente entre bandes)
+      const w = Math.max(R1 - L1, R2 - L2), c1 = (L1 + R1) / 2, c2 = (L2 + R2) / 2;
+      const sx = Math.max(0.001, w / r.width), sy = (Math.abs(y2 - y1) + 2) / sh, k = (c2 - c1) / sh;
+      s.el.style.transform = `matrix(${sx},0,${k},${sy},${c1 - w / 2 - r.left},${y1 - s.top})`;
+      const am = (a1 + a2) / 2;
+      s.el.style.opacity = am < 14 ? String(Math.max(0, am) / 14) : '1';
+    }
+    layer.style.clipPath = leftPts.length ? `polygon(${leftPts.concat(rightPts.reverse()).join(',')})` : 'inset(50%)';
+    if (p < 1) return requestAnimationFrame(frame);
+    layer.remove();
+    finish();
+    // l'icône du bouton grossit un instant : elle « avale » le film
+    icon.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.25)' }, { transform: 'scale(1)' }], { duration: 260, easing: 'ease-out' });
+  };
+  requestAnimationFrame(frame);
+}
 function updateFavBtn() {
   const n = [...state.favMovies].filter((id) => P.movies[id]).length;
   $('#favBtn').title = state.onlyFavs ? 'Afficher tous les films' : `Afficher uniquement mes favoris (${n})`;
@@ -2947,20 +3071,33 @@ addEventListener('beforeinstallprompt', (e) => {
   const btn = document.getElementById('installBtn');
   if (btn) btn.hidden = false;
 });
+// Pictogrammes des boutons à toucher, dessinés comme sur le téléphone
+const ICO = {
+  more: '<svg class="ico" viewBox="0 0 24 24" aria-label="bouton ⋯"><circle cx="12" cy="12" r="10" /><circle cx="7.5" cy="12" r="1.1" class="dot" /><circle cx="12" cy="12" r="1.1" class="dot" /><circle cx="16.5" cy="12" r="1.1" class="dot" /></svg>',
+  share: '<svg class="ico" viewBox="0 0 24 24" aria-label="bouton Partager"><path d="M8.5 9H6.5v12h11V9h-2M12 15V3M8.5 6.5 12 3l3.5 3.5" /></svg>',
+  add: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="4" /><path d="M12 8v8M8 12h8" /></svg>',
+  menu: '<svg class="ico" viewBox="0 0 24 24" aria-label="menu ⋮"><circle cx="12" cy="5.5" r="1.4" class="dot" /><circle cx="12" cy="12" r="1.4" class="dot" /><circle cx="12" cy="18.5" r="1.4" class="dot" /></svg>',
+};
 const INSTALL_STEPS = {
-  ios: ['Sur iPhone et iPad', [
-    'Ouvrez Cinoche dans Safari.',
-    'Touchez le bouton Partager (le carré avec une flèche vers le haut), en bas de l’écran sur iPhone, en haut sur iPad.',
-    'Faites défiler et choisissez « Sur l’écran d’accueil ».',
-    'Touchez « Ajouter » : l’icône Cinoche apparaît parmi vos apps.',
+  ios26: ['iOS 26', [
+    `Dans Safari, touchez ${ICO.more} puis ${ICO.share} Partager.`,
+    `Touchez ${ICO.add} « Sur l’écran d’accueil ».`,
+    'Laissez « Ouvrir comme app web » activé, puis « Ajouter ».',
   ]],
-  android: ['Sur Android', [
-    'Ouvrez Cinoche dans Chrome.',
-    'Touchez le menu ⋮ en haut à droite.',
-    'Choisissez « Ajouter à l’écran d’accueil » ou « Installer l’application ».',
-    'Confirmez : l’icône Cinoche apparaît parmi vos apps.',
+  ios: ['iOS 18 et avant', [
+    `Dans Safari, touchez ${ICO.share} (en bas ; en haut sur iPad).`,
+    `Touchez ${ICO.add} « Sur l’écran d’accueil », puis « Ajouter ».`,
+  ]],
+  android: ['Android', [
+    `Dans Chrome, touchez ${ICO.menu} en haut à droite.`,
+    '« Ajouter à l’écran d’accueil » ou « Installer l’application », puis confirmez.',
   ]],
 };
+// Version d'iOS : celle de Safari (« Version/26 »), car Safari 26 fige la version du système affichée (18_6)
+function iosMajor() {
+  const v = navigator.userAgent.match(/Version\/(\d+)/) || navigator.userAgent.match(/OS (\d+)_/);
+  return v ? +v[1] : 0;
+}
 function setupInstall() {
   const hint = $('#installHint'), btn = $('#installBtn');
   const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
@@ -2968,7 +3105,9 @@ function setupInstall() {
   const android = /Android/.test(navigator.userAgent);
   if (standalone) { hint.textContent = 'Cinoche est déjà sur votre écran d’accueil.'; btn.hidden = true; return; }
   // Explication selon le système ; les deux si on ne le reconnaît pas
-  const os = ios ? ['ios'] : android ? ['android'] : ['ios', 'android'];
+  // (iOS : selon la version ; inconnue, par exemple dans Chrome sur iPhone → les deux)
+  const v = ios ? iosMajor() : 0;
+  const os = ios ? (v >= 26 ? ['ios26'] : v ? ['ios'] : ['ios26', 'ios']) : android ? ['android'] : ['ios26', 'ios', 'android'];
   $('#installSteps').innerHTML = os.map((k) => {
     const [title, steps] = INSTALL_STEPS[k];
     return `<h3>${title}</h3><ol class="install-steps">${steps.map((t) => `<li>${t}</li>`).join('')}</ol>`;
