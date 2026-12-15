@@ -3433,6 +3433,33 @@ function bindPrefs() {
   };
 }
 
+// ------------------------------------------------------------------ Nouvelle version en ligne
+
+// Sur l'écran d'accueil, l'appli reste en mémoire et reprend telle quelle : à l'ouverture et à chaque retour,
+// on compare la version de la page à celle en ligne (version.json, écrit à la publication) et on recharge si besoin.
+// Les filtres sont dans l'adresse et les préférences dans le navigateur : rien n'est perdu.
+const APP_VERSION = $('meta[name="app-version"]')?.content; // vide en local : pas de vérification
+async function checkVersion() {
+  if (!APP_VERSION || document.visibilityState !== 'visible') return;
+  try {
+    const res = await fetch('version.json', { cache: 'no-store' });
+    if (!res.ok) return;
+    const { version } = await res.json();
+    // une seule tentative par version, pour ne jamais recharger en boucle
+    if (!version || version === APP_VERSION || sessionStorage.getItem('pc.reloadedFor') === version) return;
+    if (document.activeElement?.matches('input, textarea')) return; // saisie en cours : au prochain retour
+    // remplace d'abord la page gardée en cache (10 min sur GitHub Pages)
+    const page = await fetch(location.pathname, { cache: 'reload' });
+    if (!page.ok || !(await page.text()).includes(version)) return; // pas encore publiée partout
+    sessionStorage.setItem('pc.reloadedFor', version);
+    location.reload();
+  } catch { /* hors ligne : au prochain retour */ }
+}
+// Pas à l'ouverture d'un lien de compte ou d'invitation : recharger perdrait la clé, déjà retirée de l'adresse
+if (!JOIN_KEY && !FOLLOW_SHARE) checkVersion();
+document.addEventListener('visibilitychange', checkVersion);
+addEventListener('pageshow', (e) => { if (e.persisted) checkVersion(); });
+
 // ------------------------------------------------------------------ Critiques presse (fenêtre)
 
 let PRESS = null; // data/press.json, chargé à la première ouverture

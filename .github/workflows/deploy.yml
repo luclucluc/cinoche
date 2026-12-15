@@ -75,6 +75,11 @@ jobs:
           sed -i -E "s#(href|src)=\"(style\.css|app\.js)\"#\1=\"\2?v=$V\"#g" public/index.html
           sed -i -E "s#from '\./([a-z]+\.js)'#from './\1?v=$V'#g" public/*.js
           grep -n "?v=" public/index.html public/*.js | head
+          # Version publiée (code + données) : le site ouvert la compare à la sienne et se recharge si elle a changé
+          APP="$V-${{ github.run_id }}-${{ github.run_attempt }}"
+          sed -i -E "s#(name=\"app-version\" content=)\"\"#\1\"$APP\"#" public/index.html
+          grep -q "content=\"$APP\"" public/index.html
+          echo "{\"version\":\"$APP\"}" > public/version.json
 
       - uses: actions/configure-pages@v6
 
