@@ -1589,3 +1589,5 @@ html { touch-action: manipulation; } /* pas de zoom par double appui */
 #friendsPanel .btn.primary { padding: 9px 20px; font-weight: 600; }
 #friendsPanel .btn.primary:hover { background: var(--key); color: #fff; }
 #friendsPanel .btn.primary:disabled { opacity: .4; }
+#friendsPanel .btn[data-f='qr'] { padding: 13px 32px; }
+#friendsPanel .friend-qr { margin: 2px 0 16px; }
