@@ -3,7 +3,8 @@
 // Un « fichier » JSON par clé de synchronisation (aucun e-mail, aucun mot de passe) :
 //   GET    /prefs/<clé>  → { data, updated_at }  (404 si inconnu)
 //   PUT    /prefs/<clé>  ← { data }              → { updated_at }
-//   DELETE /prefs/<clé>                          → 204
+//   DELETE /prefs/<clé>                          → 204  (préférences et profil partagé ; ensuite 410 pour cette clé, pendant un an)
+//   POST   /prefs/<ancienne clé>/short           → { key }  (clé courte ouvrant le même compte ; l'ancienne reste valable)
 // Et un relais vers la recherche Allociné (que le navigateur ne peut pas appeler directement) :
 //   GET    /search?q=<texte>                     → { results: [{ id, title, originalTitle, year, directors, poster }],
 //                                                    people: [{ id, name, activities }] }
@@ -34,7 +35,7 @@ const KEY_RE = /^([A-Z2-9]{8}|[A-Z2-9]{26})$/; // 26 : anciennes clés
 const MAX_BYTES = 100_000;
 const SHARE_RE = /^([A-Z2-9]{16}|[A-Z2-9]{8})([A-Z2-9]{2})?$/; // 16 : anciens codes ; code du compte, puis 2 caractères du profil
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
-const newShare = () => [...crypto.getRandomValues(new Uint8Array(8))].map((b) => ALPHABET[b % ALPHABET.length]).join('');
+const newCode = () => [...crypto.getRandomValues(new Uint8Array(8))].map((b) => ALPHABET[b % ALPHABET.length]).join('');
 
 function cors(origin) {
   const ok = origin && ORIGINS.some((re) => re.test(origin));
@@ -53,6 +54,43 @@ const json = (body, status, headers) =>
 async function digest(key) {
   const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key));
   return 'p:' + [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+// Compte ouvert par une clé (empreinte). Une clé courte obtenue depuis une ancienne clé de 26 caractères n'a pas de données
+// à elle : « al:<empreinte> » renvoie au compte d'origine. Les deux clés ouvrent donc le même compte et le même profil partagé.
+async function accountOf(key, env) {
+  const id = (await digest(key)).slice(2);
+  return (key.length === 8 && (await env.PREFS.get('al:' + id))) || id;
+}
+// Compte supprimé : une marque sans donnée empêche un autre appareil encore connecté de le recréer en se synchronisant
+const GONE_TTL = { expirationTtl: 365 * 86400 };
+const isGone = async (account, env) => !!(await env.PREFS.get('p:' + account, 'json'))?.deleted;
+const gone = (h) => json({ error: 'compte supprimé' }, 410, h);
+async function deleteAccount(account, env) {
+  const [shorts, prof] = await Promise.all([env.PREFS.get('als:' + account, 'json'), env.PREFS.get('pr:' + account, 'json')]);
+  await env.PREFS.put('p:' + account, '{"deleted":true}', GONE_TTL); // d'abord : plus aucun envoi accepté
+  await Promise.all([
+    env.PREFS.delete('als:' + account),
+    ...(shorts || []).map((s) => env.PREFS.put('al:' + s, account, GONE_TTL)), // les clés courtes mènent à la même marque
+    ...(prof ? ['u:' + prof.share, 'in:' + prof.share, 'pr:' + account].map((k) => env.PREFS.delete(k)) : []),
+  ]);
+}
+const MAX_SHORT = 10; // clés courtes par compte
+async function shortKey(key, env, h) {
+  const id = (await digest(key)).slice(2);
+  if (key.length !== 26) return json({ error: 'clé déjà courte' }, 400, h);
+  const rec = await env.PREFS.get('p:' + id, 'json');
+  if (!rec) return json({ error: 'inconnu' }, 404, h);
+  if (rec.deleted) return gone(h);
+  const list = (await env.PREFS.get('als:' + id, 'json')) || []; // pour les retirer avec le compte
+  if (list.length >= MAX_SHORT) return json({ error: 'trop de clés courtes' }, 429, h);
+  for (;;) {
+    const short = newCode(), sid = (await digest(short)).slice(2);
+    if ((await Promise.all(['p:', 'pr:', 'al:'].map((x) => env.PREFS.get(x + sid)))).some(Boolean)) continue; // déjà prise
+    await env.PREFS.put('als:' + id, JSON.stringify([...list, sid]));
+    await env.PREFS.put('al:' + sid, id);
+    return json({ key: short }, 200, h);
+  }
 }
 
 // Films et personnes, réduits aux champs utiles ; réponses gardées un jour en cache
@@ -188,7 +226,7 @@ async function readJson(request) {
 
 // Profil partagé de la personne qui détient la clé
 async function profile(request, env, key, h) {
-  const own = 'pr:' + (await digest(key)).slice(2);
+  const account = await accountOf(key, env), own = 'pr:' + account;
   const rec = await env.PREFS.get(own, 'json'); // { share, name }
 
   if (request.method === 'GET') {
@@ -198,13 +236,14 @@ async function profile(request, env, key, h) {
     return json({ share: rec.share, name: rec.name, followers }, 200, h);
   }
   if (request.method === 'PUT') {
+    if (await isGone(account, env)) return gone(h);
     const { body, error, status } = await readJson(request);
     if (error) return json({ error }, status, h);
     const name = String(body?.name || '').trim().slice(0, 40);
     if (!name) return json({ error: 'pseudo manquant' }, 400, h);
     const seen = body.seen && typeof body.seen === 'object' && !Array.isArray(body.seen) ? body.seen : {};
     let share = rec?.share;
-    while (!share) { const s = newShare(); if (!(await env.PREFS.get('u:' + s))) share = s; } // code déjà pris : on en tire un autre
+    while (!share) { const s = newCode(); if (!(await env.PREFS.get('u:' + s))) share = s; } // code déjà pris : on en tire un autre
     const rest = {};
     if (body.profiles && typeof body.profiles === 'object' && !Array.isArray(body.profiles)) {
       rest.profiles = cleanProfiles(body.profiles);
@@ -288,14 +327,16 @@ export default {
       return SHARE_RE.test(share) ? shared(request, env, share, um[2], h) : json({ error: 'lien invalide' }, 400, h);
     }
 
-    const m = url.pathname.match(/^\/prefs\/([A-Za-z0-9]+)$/);
+    const m = url.pathname.match(/^\/prefs\/([A-Za-z0-9]+)(\/short)?$/);
     if (!m) return json({ error: 'introuvable' }, 404, h);
     const key = m[1].toUpperCase();
     if (!KEY_RE.test(key)) return json({ error: 'clé invalide' }, 400, h);
-    const id = await digest(key);
+    if (m[2]) return request.method === 'POST' ? shortKey(key, env, h) : json({ error: 'méthode non autorisée' }, 405, h);
+    const account = await accountOf(key, env), id = 'p:' + account;
 
     if (request.method === 'GET') {
       const stored = await env.PREFS.get(id, 'json');
+      if (stored?.deleted) return gone(h);
       return stored ? json(stored, 200, h) : json({ error: 'inconnu' }, 404, h);
     }
 
@@ -305,13 +346,14 @@ export default {
       let body;
       try { body = JSON.parse(text); } catch { return json({ error: 'JSON invalide' }, 400, h); }
       if (!body || typeof body.data !== 'object' || Array.isArray(body.data)) return json({ error: 'format invalide' }, 400, h);
+      if (await isGone(account, env)) return gone(h);
       const updated_at = new Date().toISOString();
       await env.PREFS.put(id, JSON.stringify({ data: body.data, updated_at }));
       return json({ updated_at }, 200, h);
     }
 
     if (request.method === 'DELETE') {
-      await env.PREFS.delete(id);
+      await deleteAccount(account, env);
       return json(null, 204, h);
     }
 

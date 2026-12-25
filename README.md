@@ -44,6 +44,7 @@ Seuls appels externes depuis le navigateur : le fond de carte OpenStreetMap, Lea
 Dans **Compte → Données → Stockage des préférences**, chacun choisit :
 - **Dans ce navigateur** (par défaut) : rien ne quitte le navigateur ;
 - **Compte synchronisé** : sans e-mail ni mot de passe, une **clé secrète** de 8 caractères (`XXXX-XXXX` ; les anciennes, de 26, restent valables) donne accès aux préférences sur tous les navigateurs et appareils : profils, favoris, films vus, masquages, notes, boutons affichés, cartes, position…
+  - une ancienne clé de 26 caractères peut obtenir une clé courte (Compte) : elle renvoie au même compte (`al:<empreinte>` dans KV), sans déplacer les données ni changer le lien d’amis, et l’ancienne reste valable ;
   - *Créer un compte* génère la clé ; on l'ajoute sur un autre appareil en la saisissant ou en ouvrant le lien `#sync=…` ;
   - la version la plus récente l'emporte, et chaque modification est envoyée quelques secondes plus tard ;
   - *Quitter sur ce navigateur* ou *Supprimer le compte* (suppression en ligne, pour tous les appareils).

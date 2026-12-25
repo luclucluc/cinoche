@@ -267,6 +267,7 @@ async function init() {
     collect: () => exportPrefs().prefs,
     apply: (prefs) => replaceLocalPrefs(prefs),
     onChange: renderSync,
+    onDeleted: () => localStorage.removeItem('pc.profile'), // sinon un nouveau compte republierait l'ancien profil
     joinKey: JOIN_KEY,
   });
   if (JOIN_KEY) { openPrefs(); setPrefsTab('donnees'); } // montre le résultat de la synchronisation
@@ -3741,6 +3742,9 @@ function renderSync(st = sync.syncState()) {
     html = `<p class="hint">Vos préférences (y compris votre position enregistrée) suivent sur tous les appareils où vous utilisez cette clé.</p>
       <div class="sync-key"><code>${esc(sync.formatKey(st.key))}</code></div>
       <p class="hint"><b>Gardez cette clé</b> : c’est le seul moyen de retrouver vos préférences. Pour ajouter un appareil, copiez-la et collez-la dans Compte sur cet appareil, ou ouvrez-y le lien.</p>
+      ${st.shortened ? '<p class="hint"><b>Voici votre nouvelle clé courte.</b> L’ancienne reste valable : vos autres appareils et vos amis n’ont rien à changer.</p>' : ''}
+      ${sync.isLongKey(st.key) ? `<p class="hint">Cette clé est longue : vous pouvez en obtenir une de 8 caractères. L’ancienne restera valable et vous gardez vos amis.</p>
+      <div class="btns"><button class="btn" data-sync="shorten"${st.busy ? ' disabled' : ''}>Obtenir une clé courte</button></div>${st.keyError ? `<p class="hint sync-error">${esc(st.keyError)}</p>` : ''}` : ''}
       <div class="sync-status"><button class="sync-refresh${st.busy ? ' busy' : ''}" data-sync="now"${st.busy ? ' disabled' : ''} aria-label="Synchroniser maintenant" title="Synchroniser maintenant"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3" /><path d="M19.5 4v4.5H15" /></svg></button>
         <span>${st.busy ? 'Synchronisation…' : st.error ? 'Synchronisation à refaire' : 'Synchronisé avec les données les plus récentes'}${when && !st.busy ? `<small>${esc(when)}</small>` : ''}</span></div>
       <div class="btns"><button class="btn" data-sync="copy-key">Copier la clé</button><button class="btn" data-sync="copy-link">Copier le lien</button></div>
@@ -3776,12 +3780,13 @@ function bindSync() {
       case 'create': sync.createAccount(); break;
       case 'copy-key': await navigator.clipboard?.writeText(sync.formatKey(st.key)).catch(() => {}); flash('Clé copiée'); break;
       case 'copy-link': await navigator.clipboard?.writeText(sync.shareLink()).catch(() => {}); flash('Lien copié'); break;
+      case 'shorten': sync.shortenKey(); break;
       case 'now': sync.syncNow(); break;
       case 'leave':
         if (confirm('Quitter le compte sur ce navigateur ?\nVos préférences restent ici et en ligne ; gardez votre clé pour vous reconnecter.')) sync.leave();
         break;
       case 'delete':
-        if (confirm('Supprimer définitivement le compte et les préférences enregistrées en ligne, pour tous vos appareils ?\nCelles de ce navigateur sont conservées.')) sync.deleteAccount();
+        if (confirm('Supprimer définitivement le compte, les préférences enregistrées en ligne et votre profil partagé, pour tous vos appareils ?\nVos amis ne verront plus vos films. Les préférences de ce navigateur sont conservées.')) sync.deleteAccount();
         break;
     }
   });

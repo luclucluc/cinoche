@@ -47,10 +47,10 @@
       <p>Le compte synchronisé est facultatif. Il sert uniquement à retrouver vos préférences sur plusieurs appareils.</p>
       <ul>
         <li><b>Aucune information personnelle n’est demandée</b> : ni nom, ni e-mail, ni mot de passe, ni numéro de téléphone.</li>
-        <li>Le compte repose sur une <b>clé secrète</b> générée au hasard sur votre appareil. Sur le serveur, cette clé n’est jamais conservée telle quelle : seule son empreinte chiffrée (SHA-256) sert d’identifiant. Sans la clé, il est impossible de relier des préférences à une personne.</li>
+        <li>Le compte repose sur une <b>clé secrète</b> générée au hasard sur votre appareil. Sur le serveur, cette clé n’est jamais conservée telle quelle : seule son empreinte chiffrée (SHA-256) sert d’identifiant. Une ancienne clé longue peut obtenir une clé courte, choisie au hasard par le serveur et conservée de la même façon ; les deux ouvrent alors le même compte. Sans la clé, il est impossible de relier des préférences à une personne.</li>
         <li>Les données envoyées sont exactement les préférences listées ci-dessus (y compris la position enregistrée, si vous en avez choisi une). Rien d’autre.</li>
         <li>Elles sont stockées chez <b>Cloudflare</b> (service Workers KV), qui héberge le serveur de synchronisation. Elles ne servent qu’à être renvoyées à vos appareils.</li>
-        <li>Elles sont conservées tant que le compte existe. « Supprimer le compte » (Compte → onglet Compte) les efface définitivement du serveur, pour tous vos appareils. Les préférences restent dans votre navigateur tant que vous ne les effacez pas.</li>
+        <li>Elles sont conservées tant que le compte existe. « Supprimer le compte » (Compte → onglet Compte) les efface définitivement du serveur, pour tous vos appareils, ainsi que votre profil partagé avec vos amis. Seule l’empreinte de la clé, sans aucune donnée, est gardée un an : elle empêche un autre appareil de recréer le compte. Les préférences restent dans votre navigateur tant que vous ne les effacez pas.</li>
       </ul>
 
       <h2>Profil partagé avec vos amis</h2>
