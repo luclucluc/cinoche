@@ -1551,8 +1551,8 @@ function bindControls() {
       store.set('favMovies', [...state.favMovies]);
       store.set('seen', state.seen);
       for (const k of Object.keys(faceCache)) delete faceCache[k]; // copies des autres pages : ce film y a peut-être changé
-      // Film tout juste vu : sa ligne quitte la liste, aspirée vers le bouton « Films vus »
-      const row = state.seen[id] && !state.q && $('#list').querySelector(`.item[data-key="m${CSS.escape(id)}"]`);
+      // Favoris ou alertes seuls : le film tout juste vu quitte la liste, aspiré vers le bouton « Films vus »
+      const row = state.seen[id] && !state.q && (state.onlyFavs || state.onlyAlerts) && $('#list').querySelector(`.item[data-key="m${CSS.escape(id)}"]`);
       if (row) {
         filmsCache = null;
         current.byKey.delete('m' + id);
@@ -1571,6 +1571,7 @@ function bindControls() {
         filmsCache = null; // l'ordre a changé (favoris en tête) : pas de reprise de la liste mise de côté
         for (const b of document.querySelectorAll(`.mfav[data-id="${id}"]`)) b.outerHTML = bookmark(P.movies[id] || offMovies.get(id) || { id });
         paintAlert(id); // un film marqué vu n'est plus en alerte
+        paintSeen(id);
         updateFavBtn();
       }
       return;
@@ -1593,15 +1594,13 @@ function bindControls() {
     const opening = !li.classList.contains('open');
     opening ? state.open.add(key) : state.open.delete(key);
     if (opening) {
-      li.classList.remove('closing');
-      li.classList.add('open');
+      resizeRow(li, () => { li.classList.remove('closing'); li.classList.add('open'); });
       if (!detail.childElementCount) fillDetail(li);
       slideDetail(detail, true);
     } else {
       // Fermeture : le fond revient au beige en fondu pendant que le détail se replie (« closing »
       // garde le détail affiché le temps de l'animation)
-      li.classList.remove('open');
-      li.classList.add('closing');
+      resizeRow(li, () => { li.classList.remove('open'); li.classList.add('closing'); });
       slideDetail(detail, false, () => {
         if (!state.open.has(key)) li.classList.remove('closing');
         if (detail.classList.contains('trailer-open')) { detail.classList.remove('trailer-open'); unloadTrailer(detail); } // la vidéo s'arrête
@@ -1708,7 +1707,7 @@ function filteredShows() {
     if (q && !m._q.includes(q) && !t._q.includes(q) && !personFilms.get(q)?.has(m.id)) return false;
     if (state.onlyFavs && !state.favMovies.has(m.id)) return false;
     if (state.onlyAlerts && !state.alerts[m.id]) return false;
-    if (!q && state.seen[m.id]) return false; // films vus : rangés dans « Films vus » (une recherche les retrouve)
+    if (!q && state.view !== 'films' && state.seen[m.id]) return false; // carte : sans les films vus (la liste les garde, réduits à leur titre)
     if (isHiddenMovie(m)) { hiddenSeen.add(m.id); return false; } // en dernier : compte les films réellement masqués
     return true;
   });
@@ -1795,14 +1794,15 @@ const reusableFilms = () => (filmsCache && filmsCache.profile === profileId && f
 // (Safari ne compense pas ce décalage).
 const rowH = new Map();
 let rowW = 0;
+const rowKey = (li) => li.dataset.key + (li.classList.contains('seen') ? ' vu' : ''); // un film vu est moins haut
 function keepRowHeights(list) {
   if (rowW !== innerWidth) { rowH.clear(); rowW = innerWidth; }
-  for (const li of list.children) if (li.dataset.key && !li.classList.contains('open')) rowH.set(li.dataset.key, li.offsetHeight);
+  for (const li of list.children) if (li.dataset.key && !li.classList.contains('open')) rowH.set(rowKey(li), li.offsetHeight);
 }
 function applyRowHeights(list) {
   if (rowW !== innerWidth) return;
   for (const li of list.children) {
-    const h = rowH.get(li.dataset.key);
+    const h = rowH.get(rowKey(li));
     if (h) li.style.containIntrinsicSize = `auto ${h}px`;
   }
 }
@@ -2057,7 +2057,7 @@ function bookmark(m) {
   const st = state.favMovies.has(m.id) ? 'on' : state.seen[m.id] ? 'seen' : '';
   const [label, icon] = {
     on: ['Favori — cliquer pour marquer comme vu', '<path d="M6.5 3.5h11v15l-5.5-4.2-5.5 4.2z" />'],
-    seen: ['Vu — cliquer pour réinitialiser', '<path d="M4 12.5l5 5L20 6.5" />'],
+    seen: ['Vu — cliquer pour réinitialiser', '<path d="M6 12.4l3.75 3.75L18 7.9" />'],
     '': ['Ajouter aux favoris', '<path d="M6.5 3.5h11v15l-5.5-4.2-5.5 4.2z" />'],
   }[st];
   // Nombre d'amis qui ont aussi ce film en favori, écrit dans le signet (pas sur la coche « vu »)
@@ -2289,7 +2289,7 @@ function offList(list, title) {
     const key = 'o' + m.id;
     current.byKey.set(key, { m, off: true });
     const orig = m.originalTitle ? `<small>${esc(m.originalTitle)}</small>` : '';
-    return `<li class="item off${state.open.has(key) ? ' open' : ''}" data-key="${key}">
+    return `<li class="item off${state.open.has(key) ? ' open' : ''}${state.seen[m.id] ? ' seen' : ''}" data-key="${key}">
     <div class="row film-row" role="button" tabindex="0">
       <span class="poster">${posterImg(m.poster)}</span>
       <span class="title with-fav"><span>${esc(m.title)}${orig}</span>${marks(m)}</span>
@@ -2329,7 +2329,7 @@ function movieRow(key, m, shows = []) {
   const ap = isPreviewShowing(m, shows);
   const open = state.open.has(key) ? ' open' : '';
   const orig = m.originalTitle ? `<small>${esc(m.originalTitle)}</small>` : '';
-  return `<li class="item${open}${isAlert(m.id) ? ' alert' : ''}" data-key="${key}">
+  return `<li class="item${open}${isAlert(m.id) ? ' alert' : ''}${state.seen[m.id] ? ' seen' : ''}" data-key="${key}">
     <div class="row film-row" role="button" tabindex="0">
       <span class="poster">${posterImg(m.poster)}${ap ? '<span class="ap-badge">Avant 1<sup>re</sup></span>' : ''}</span>
       <span class="title with-fav">${ap ? '<span class="ap" title="Avant-première">Avant<br>première</span>' : ''}<span>${esc(m.title)}${orig}</span>${marks(m)}</span>
@@ -2757,6 +2757,18 @@ function unfavElsewhere(id) {
     if (l.includes(id)) store.set('favMovies', l.filter((x) => x !== id), p.id);
   }
 }
+// Film vu : sa ligne reste à sa place, réduite au titre et à la coche ; elle retrouve ses infos si l'on ouvre sa fiche ou retire la coche
+function resizeRow(li, change) {
+  const row = li.querySelector('.film-row'), from = row?.offsetHeight;
+  change();
+  const to = row?.offsetHeight;
+  if (from !== to && !reducedMotion()) row.animate([{ height: from + 'px', overflow: 'hidden' }, { height: to + 'px', overflow: 'hidden' }], PANEL_ANIM);
+}
+function paintSeen(id) {
+  for (const li of $('#list').querySelectorAll(`.item[data-key="m${CSS.escape(id)}"], .item[data-key="o${CSS.escape(id)}"]`)) {
+    resizeRow(li, () => li.classList.toggle('seen', !!state.seen[id]));
+  }
+}
 const saveSeen = () => { store.set('seen', state.seen); updateSeenBtn(); };
 
 // Effet « génie » (fenêtre réduite dans le Dock sur Mac). La ligne du film est découpée en fines bandes horizontales.
@@ -2965,7 +2977,8 @@ function bindSeen() {
 
 // Tableau imprimable du programme filtré : film · cinéma · horaires (sans les notes)
 function printProgramme() {
-  if (!current?.shows.length) return alert('Aucune séance à exporter avec ces filtres.');
+  const shows = (current?.shows || []).filter((s) => state.q || !state.seen[s[0]]); // sans les films vus, sauf recherche
+  if (!shows.length) return alert('Aucune séance à exporter avec ces filtres.');
   const week = state.date === 'week';
   const fmtDay = (d) => new Date(d + 'T12:00:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
   const when = week ? `${fmtDay(P.dates[0])} → ${fmtDay(P.dates.at(-1))}` : fmtDay(state.date);
@@ -2979,7 +2992,7 @@ function printProgramme() {
 
   // Blocs : titres de groupe (rétrospectives) et films avec leurs cinémas
   const blocks = [];
-  for (const it of groupByMovie(current.shows)) {
+  for (const it of groupByMovie(shows)) {
     if (it.group) { blocks.push({ group: `<tr class="pg"><th colspan="3">${esc(it.group)}</th></tr>` }); continue; }
     const m = it.m;
     const byT = new Map();
