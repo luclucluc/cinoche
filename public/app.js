@@ -39,7 +39,7 @@ const fold = (s) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toL
 // Profils (avec un compte) : chacun a sa couleur, ses favoris et ses filtres ; films vus et réglages sont communs.
 // pc.profiles = [{ id: '01', name, color }]. Les clés du profil 01 gardent leur nom d'origine (pc.favMovies…),
 // celles des autres sont préfixées (pc.p02.favMovies…) : rien à convertir pour qui n'a qu'un profil.
-const PER_PROFILE = new Set(['favMovies', 'favs', 'version', 'zone', 'geo', 'radius', 'cinemas', 'cards', 'tab', 'hours', 'langs', 'genres', 'formats']);
+const PER_PROFILE = new Set(['favMovies', 'alerts', 'favs', 'version', 'zone', 'geo', 'radius', 'cinemas', 'cards', 'tab', 'hours', 'langs', 'genres', 'formats']);
 const PROFILE_COLORS = { // assez foncées pour porter du texte blanc
   noir: ['Noir', '#000000'], gris: ['Gris moyen', '#6e6e6e'], rouge: ['Rouge', '#c62828'],
   bleu: ['Bleu', '#1f5fbf'], orange: ['Orange', '#d35400'], vert: ['Vert', '#2e7d32'],
@@ -84,6 +84,7 @@ function profileState() {
     cards: new Set(store.get('cards', [])),
     favs: new Set(store.get('favs', [])),
     favMovies: new Set(store.get('favMovies', [])), // films en favori (signet)
+    alerts: store.get('alerts', {}), // films en alerte (cloche) : id → de quoi les afficher, même absents du programme
     tab: many ? store.get('tab', 'all') : 'all',
     hours: many ? store.get('hours', '0') : '0',
     ...Object.fromEntries(SAVED_SETS.map((k) => [k, new Set(many ? store.get(k, []) : [])])),
@@ -175,6 +176,8 @@ const state = {
   sortRating: store.get('sortRating', null), // note du tri par défaut (null : pas de classement par note)
   q: '',
   onlyFavs: false, // bouton « Favoris » : n'afficher que les films en favori
+  onlyAlerts: false, // bouton « Alertes » : n'afficher que les films en alerte, à l'affiche ou non
+  alertsOn: store.get('alertsOn', true), // système d'alerte (Compte → Affichage)
   // films déjà vus : fiche conservée (le film peut quitter l'affiche), date, note perso /5
   seen: store.get('seen', {}),
   hiddenPeople: new Set(store.get('hiddenPeople', [])), // acteurs / réalisateurs masqués
@@ -1267,7 +1270,13 @@ function bindControls() {
     const chip = e.target.closest('.chip');
     if (chip) { e.stopPropagation(); openPop(chip.dataset.f, chip); }
   });
-  $('#favBtn').onclick = $('#topFavBtn').onclick = () => { state.onlyFavs = !state.onlyFavs; render(); };
+  $('#favBtn').onclick = $('#topFavBtn').onclick = () => { state.onlyFavs = !state.onlyFavs; state.onlyAlerts = false; render(); };
+  $('#alertBtn').onclick = $('#topAlertBtn').onclick = () => {
+    state.onlyAlerts = !state.onlyAlerts;
+    if (state.onlyAlerts) { state.onlyFavs = false; state.view = 'films'; }
+    render();
+    scrollTo(0, 0);
+  };
   const pop = $('#pop');
   pop.addEventListener('click', (e) => e.stopPropagation());
   pop.addEventListener('change', (e) => {
@@ -1502,10 +1511,12 @@ function bindControls() {
   });
 
   $('#list').addEventListener('click', (e) => {
-    const it = e.target.closest('.info-toggle, .trailer-toggle');
+    const person = e.target.closest('.team-box [data-name]');
+    if (person) { e.stopPropagation(); searchPerson(person.dataset.name, person.dataset.id); return; }
+    const it = e.target.closest('.info-toggle, .trailer-toggle, .team-toggle');
     if (it) {
       e.stopPropagation();
-      togglePanel(it.parentElement, it.classList.contains('info-toggle') ? 'info' : 'trailer');
+      togglePanel(it.parentElement, it.classList.contains('info-toggle') ? 'info' : it.classList.contains('team-toggle') ? 'team' : 'trailer');
       return;
     }
     const pc = e.target.closest('[data-press]');
@@ -1522,12 +1533,18 @@ function bindControls() {
       spaceDays(li);
       return;
     }
+    const bell = e.target.closest('.malert');
+    if (bell) {
+      e.stopPropagation();
+      toggleAlert(bell.dataset.id);
+      return;
+    }
     const mfav = e.target.closest('.mfav');
     if (mfav) {
       e.stopPropagation();
       // Cycle : rien → favori → vu → rien
       const id = mfav.dataset.id;
-      if (state.favMovies.has(id)) { state.favMovies.delete(id); markSeen(id); unfavElsewhere(id); }
+      if (state.favMovies.has(id)) { state.favMovies.delete(id); markSeen(id); unfavElsewhere(id); dropAlert(id); }
       else if (state.seen[id]) delete state.seen[id];
       else state.favMovies.add(id);
       store.set('favMovies', [...state.favMovies]);
@@ -1541,6 +1558,7 @@ function bindControls() {
         state.open.delete('m' + id);
         for (const b of document.querySelectorAll(`.mfav[data-id="${id}"]`)) b.outerHTML = bookmark(P.movies[id] || { id });
         updateFavBtn();
+        updateAlertBtn();
         suckIntoSeen(row, updateSeenBtn);
         return;
       }
@@ -1551,6 +1569,7 @@ function bindControls() {
       else {
         filmsCache = null; // l'ordre a changé (favoris en tête) : pas de reprise de la liste mise de côté
         for (const b of document.querySelectorAll(`.mfav[data-id="${id}"]`)) b.outerHTML = bookmark(P.movies[id] || offMovies.get(id) || { id });
+        paintAlert(id); // un film marqué vu n'est plus en alerte
         updateFavBtn();
       }
       return;
@@ -1609,6 +1628,7 @@ function readHash() {
   if (!['films', 'map'].includes(state.view)) state.view = 'films';
   state.hours = hoursValue(...hoursRange(state.hours)); // anciennes valeurs (now, m, a, 18…) converties
   state.onlyFavs = h.get('fav') === '1';
+  state.onlyAlerts = h.get('alertes') === '1' && hasAlerts();
   for (const [p, k] of Object.entries(LIST_PARAMS)) if (h.has(p)) state[k] = new Set(h.get(p).split(',').filter(Boolean));
   if (h.has('q')) { $('#q').value = state.q; $('#qClear').hidden = !state.q; }
 }
@@ -1621,6 +1641,7 @@ function writeHash() {
   if (state.hours !== '0') h.set('hours', state.hours);
   for (const [p, k] of Object.entries(LIST_PARAMS)) if (state[k].size) h.set(p, [...state[k]].join(','));
   if (state.onlyFavs) h.set('fav', '1');
+  if (state.onlyAlerts) h.set('alertes', '1');
   if (state.q) h.set('q', state.q);
   const s = h.toString();
   history.replaceState(null, '', s ? '#' + s : location.pathname + location.search);
@@ -1683,8 +1704,9 @@ function filteredShows() {
     if (!tabOk(m)) return false;
     if (state.langs.size && !state.langs.has(m.lang)) return false;
     if (state.genres.size && !m.genres.some((g) => state.genres.has(g))) return false;
-    if (q && !m._q.includes(q) && !t._q.includes(q)) return false;
+    if (q && !m._q.includes(q) && !t._q.includes(q) && !personFilms.get(q)?.has(m.id)) return false;
     if (state.onlyFavs && !state.favMovies.has(m.id)) return false;
+    if (state.onlyAlerts && !state.alerts[m.id]) return false;
     if (!q && state.seen[m.id]) return false; // films vus : rangés dans « Films vus » (une recherche les retrouve)
     if (isHiddenMovie(m)) { hiddenSeen.add(m.id); return false; } // en dernier : compte les films réellement masqués
     return true;
@@ -1805,6 +1827,7 @@ function renderChrome() {
   placeDayInd();
   renderMChips();
   updateFavBtn();
+  updateAlertBtn();
   paintProfile();
   // Jour choisi visible dans la bande des jours : défilement horizontal de la bande seulement
   // (scrollIntoView faisait aussi remonter la page sur iPhone, la bande étant dans l'en-tête fixe)
@@ -1817,6 +1840,7 @@ function renderChrome() {
 }
 function render() {
   renderGen++;
+  if (state.onlyAlerts && !hasAlerts()) state.onlyAlerts = false; // plus d'alerte : retour à la liste
   syncPopReset();
   // Passage Liste ↔ Carte : court fondu des résultats
   if (renderedPage && pageKey(renderedPage) !== pageKey(here()) && !reducedMotion() && !turning) { // le cube gère lui-même la transition
@@ -1909,6 +1933,8 @@ function groupByMovie(shows) {
   const favRank = new Map([...state.favMovies].reverse().map((id, i) => [id, i]));
   const rank = (x) => favRank.get(x.m.id) ?? Infinity;
   if (state.tab !== 'retro' && favRank.size) list.sort((a, b) => (rank(a) - rank(b)) || 0); // tri stable : le reste garde l'ordre choisi
+  // Puis, avant tout le reste, les films en alerte
+  if (state.tab !== 'retro' && hasAlerts()) list.sort((a, b) => !!state.alerts[b.m.id] - !!state.alerts[a.m.id]);
 
   const card = (x) => {
     const key = 'm' + x.m.id;
@@ -2029,15 +2055,79 @@ function refreshPals() {
 function bookmark(m) {
   const st = state.favMovies.has(m.id) ? 'on' : state.seen[m.id] ? 'seen' : '';
   const [label, icon] = {
-    on: ['Favori — cliquer pour marquer comme vu', '<path d="M6.5 3.5h11v17l-5.5-4.2-5.5 4.2z" />'],
+    on: ['Favori — cliquer pour marquer comme vu', '<path d="M6.5 3.5h11v15l-5.5-4.2-5.5 4.2z" />'],
     seen: ['Vu — cliquer pour réinitialiser', '<path d="M4 12.5l5 5L20 6.5" />'],
-    '': ['Ajouter aux favoris', '<path d="M6.5 3.5h11v17l-5.5-4.2-5.5 4.2z" />'],
+    '': ['Ajouter aux favoris', '<path d="M6.5 3.5h11v15l-5.5-4.2-5.5 4.2z" />'],
   }[st];
   // Nombre d'amis qui ont aussi ce film en favori, écrit dans le signet (pas sur la coche « vu »)
   const n = palsByFilm.get(String(m.id))?.length || 0;
   const text = label + (n ? ` (${n} ami${n > 1 ? 's' : ''} intéressé${n > 1 ? 's' : ''})` : '');
   const count = n && st !== 'seen' ? `<text x="12" y="${n > 9 ? 12.8 : 13.6}"${n > 9 ? ' class="small"' : ''}>${n}</text>` : '';
-  return `<button class="mfav${st ? ' ' + st : ''}" data-id="${m.id}" title="${text}" aria-label="${text}"><svg viewBox="0 0 24 24" aria-hidden="true">${icon}${count}</svg></button>`;
+  // à taille égale, le chiffre fait paraître le signet plus étroit : il est plus large de 2 px et plus haut de 2 px que le signet vide
+  const shape = count ? '<path d="M5.5 3.5h13v17l-6.5-4.4-6.5 4.4z" />' : icon;
+  return `<button class="mfav${st ? ' ' + st : ''}" data-id="${m.id}" title="${text}" aria-label="${text}"><svg viewBox="0 0 24 24" aria-hidden="true">${shape}${count}</svg></button>`;
+}
+
+// ------------------------------------------------------------------ Alertes
+// Cloche sous le signet des films qui ne sont pas à l'affiche. Dès qu'un film en alerte a une séance, il garde sa cloche
+// (pour la retirer) et passe tout en haut de la liste, sur fond noir. Propres à chaque profil ; Compte → Affichage les désactive.
+const hasAlerts = () => state.alertsOn && Object.keys(state.alerts).length > 0;
+const isAlert = (id) => state.alertsOn && !!state.alerts[id];
+const BELL = '<path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z" /><path d="M10 21h4" />';
+function alertBell(id) {
+  if (!state.alertsOn) return '';
+  const on = !!state.alerts[id];
+  if (!on && playingFilms().has(String(id))) return '';
+  const label = on ? 'Alerte activée — cliquer pour la retirer' : 'M’alerter quand ce film est à l’affiche';
+  return `<button class="malert${on ? ' on' : ''}" data-id="${id}" title="${label}" aria-label="${label}" aria-pressed="${on}"><svg viewBox="0 0 24 24" aria-hidden="true">${BELL}</svg></button>`;
+}
+const marks = (m) => `<span class="marks">${bookmark(m)}${alertBell(m.id)}</span>`;
+// Films qui ont au moins une séance à venir, quels que soient les filtres (recalculé à chaque minute)
+let playing = { stamp: '', ids: new Set() };
+function playingFilms() {
+  const now = parisNow(), stamp = `${now.date}T${now.time}`;
+  if (playing.stamp !== stamp) playing = { stamp, ids: new Set(P.showtimes.filter((s) => s[2] >= stamp).map((s) => String(s[0]))) };
+  return playing.ids;
+}
+const playingAlerts = () => new Set(Object.keys(state.alerts).filter((id) => playingFilms().has(id)));
+function toggleAlert(id) {
+  if (state.alerts[id]) delete state.alerts[id];
+  else {
+    const m = P.movies[id] || offMovies.get(id);
+    state.alerts[id] = { title: m.title, originalTitle: m.originalTitle || null, year: m.year || null, directors: m.directors.slice(0, 2), poster: m.poster || null, at: parisNow().date };
+  }
+  store.set('alerts', state.alerts);
+  for (const k of Object.keys(faceCache)) delete faceCache[k];
+  if (state.onlyAlerts) return render();
+  // Comme pour les favoris, la ligne ne bouge pas sous le doigt : elle montera en tête au prochain affichage de la liste
+  filmsCache = null;
+  paintAlert(id);
+}
+function paintAlert(id) {
+  for (const b of document.querySelectorAll(`.malert[data-id="${id}"]`)) {
+    b.closest('.item').classList.toggle('alert', isAlert(id) && !b.closest('.item').classList.contains('off'));
+    b.outerHTML = alertBell(id);
+  }
+  updateAlertBtn();
+}
+// Film vu : son alerte n'a plus d'objet, dans aucun profil
+function dropAlert(id) {
+  for (const p of profiles()) {
+    const l = p.id === profileId ? state.alerts : store.get('alerts', {}, p.id);
+    if (l[id]) { delete l[id]; store.set('alerts', l, p.id); }
+  }
+}
+// Boutons « Alertes » (barre du haut, colonne des filtres) : seulement s'il y a au moins une alerte ; le nombre (ordinateur) est celui des films à l'affiche
+function updateAlertBtn() {
+  const any = hasAlerts(), n = any ? playingAlerts().size : 0;
+  const title = state.onlyAlerts ? 'Afficher tous les films' : `Afficher mes alertes (${n} à l’affiche)`;
+  for (const b of [$('#alertBtn'), $('#topAlertBtn')]) {
+    b.hidden = !any;
+    b.title = title;
+    b.classList.toggle('on', state.onlyAlerts);
+    b.setAttribute('aria-pressed', state.onlyAlerts);
+  }
+  $('#alertBtn span').textContent = n || ''; // colonne des filtres seulement, comme les favoris
 }
 
 // ------------------------------------------------------------------ Recherche Allociné : films pas à l'affiche
@@ -2053,12 +2143,39 @@ function allocineSearch(text) {
   }
   return searchCache.get(k);
 }
+// Équipe d'un film et filmographie d'une personne, lues sur Allociné par le Worker (routes /cast et /person)
+const pageCache = new Map();
+function allocinePage(path) {
+  if (!pageCache.has(path)) {
+    pageCache.set(path, fetch(SYNC.endpoint + path)
+      .then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .catch((e) => { pageCache.delete(path); throw e; }));
+  }
+  return pageCache.get(path);
+}
+const personIds = new Map(); // nom replié → numéro Allociné (nom touché dans une équipe)
+const personFilms = new Map(); // requête (un nom complet) → ids de ses films : retrouve aussi ceux du programme
+function searchPerson(name, id) {
+  if (id) personIds.set(fold(name), id);
+  state.open.clear();
+  state.q = name;
+  state.view = 'films';
+  $('#q').value = name;
+  $('#qClear').hidden = false;
+  render();
+  scrollTo(0, 0);
+}
 const offCache = new Map(); // requête → films trouvés (null : recherche en cours)
 const offMovies = new Map(); // id → film, pour le signet (favori / vu)
 let offTimer, offPending;
 
 function offRows(films) {
   const q = fold(state.q);
+  if (films && state.onlyAlerts && !q) {
+    const shown = new Set(current.shows.map((s) => s[0])), playing = playingAlerts();
+    const rest = Object.entries(state.alerts).filter(([id]) => !shown.has(id)).map(([id, a]) => P.movies[id] || { ...a, id }).reverse();
+    return offList(rest.filter((m) => playing.has(m.id)), 'À l’affiche, hors de vos filtres') + offList(rest.filter((m) => !playing.has(m.id)), 'Pas à l’affiche');
+  }
   if (!films || q.length < 3 || !SYNC.endpoint) return '';
   if (!offCache.has(q)) {
     if (offPending && offCache.get(offPending) === null) offCache.delete(offPending); // frappe suivante : on oublie l'ancienne
@@ -2072,8 +2189,11 @@ function offRows(films) {
   // (ou dont les séances sont passées) apparaît ici, en gris
   const shown = new Set(current.shows.map((s) => s[0]));
   const list = (offCache.get(q) || []).filter((m) => !shown.has(m.id));
+  return offList(list, 'Pas à l’affiche');
+}
+function offList(list, title) {
   if (!list.length) return '';
-  return `<li class="group-title off-title">Pas à l’affiche</li>` + list.map((m) => {
+  return `<li class="group-title off-title">${title}</li>` + list.map((m) => {
     offMovies.set(m.id, m);
     const key = 'o' + m.id;
     current.byKey.set(key, { m, off: true });
@@ -2081,8 +2201,8 @@ function offRows(films) {
     return `<li class="item off${state.open.has(key) ? ' open' : ''}" data-key="${key}">
     <div class="row film-row" role="button" tabindex="0">
       <span class="poster">${posterImg(m.poster)}</span>
-      <span class="title with-fav"><span>${esc(m.title)}${orig}</span>${bookmark(m)}</span>
-      <span class="who"><span>${esc(m.directors.slice(0, 2).join(', ') || '—')}</span><span class="year">${esc(m.year || '')}</span></span>
+      <span class="title with-fav"><span>${esc(m.title)}${orig}</span>${marks(m)}</span>
+      <span class="who"><span>${esc(m.directors.slice(0, 2).join(', ') || m.role || '—')}</span><span class="year">${esc(m.year || '')}</span></span>
       <span class="year-col">${esc(m.year || '')}</span>
       <span class="cells"></span>
     </div>
@@ -2094,7 +2214,19 @@ function offRows(films) {
 async function fetchOff(q) {
   if (fold(state.q) !== q) { offCache.delete(q); return; } // la recherche a changé entre-temps
   try {
-    offCache.set(q, (await allocineSearch(state.q)).results || []);
+    const id = personIds.get(q);
+    const d = await allocineSearch(state.q).catch((e) => { if (id) return {}; throw e; });
+    let list = d.results || [];
+    // Nom complet d'une personne : toute sa filmographie
+    const who = id || (d.people || []).find((p) => fold(p.name) === q)?.id;
+    if (who) {
+      try {
+        const { films } = await allocinePage(`/person/${who}`), ids = new Set(films.map((f) => f.id));
+        personFilms.set(q, ids);
+        list = [...films, ...list.filter((m) => !ids.has(m.id))];
+      } catch { /* filmographie indisponible : la recherche simple suffit */ }
+    }
+    offCache.set(q, list);
   } catch {
     offCache.delete(q); // réessaiera à la prochaine frappe
     return;
@@ -2106,10 +2238,10 @@ function movieRow(key, m, shows = []) {
   const ap = isPreviewShowing(m, shows);
   const open = state.open.has(key) ? ' open' : '';
   const orig = m.originalTitle ? `<small>${esc(m.originalTitle)}</small>` : '';
-  return `<li class="item${open}" data-key="${key}">
+  return `<li class="item${open}${isAlert(m.id) ? ' alert' : ''}" data-key="${key}">
     <div class="row film-row" role="button" tabindex="0">
       <span class="poster">${posterImg(m.poster)}${ap ? '<span class="ap-badge">Avant 1<sup>re</sup></span>' : ''}</span>
-      <span class="title with-fav">${ap ? '<span class="ap" title="Avant-première">Avant<br>première</span>' : ''}<span>${esc(m.title)}${orig}</span>${bookmark(m)}</span>
+      <span class="title with-fav">${ap ? '<span class="ap" title="Avant-première">Avant<br>première</span>' : ''}<span>${esc(m.title)}${orig}</span>${marks(m)}</span>
       <span class="who"><span>${esc(m.directors.slice(0, 2).join(', ') || '—')}</span><span class="year">${esc(m.year || '')}</span></span>
       <span class="year-col">${esc(m.year || '')}</span>
       ${ratingCells(m)}
@@ -2187,6 +2319,7 @@ function fillDetail(li) {
       `<button class="info-toggle" aria-expanded="false"><span>Infos</span></button>` +
       // Bande-annonce (YouTube, via MK2) : sur la même ligne, juste à droite d’« Infos » ; la vidéo n'est chargée qu'à l'ouverture
       (m.trailer ? `<button class="trailer-toggle" aria-expanded="false">Bande-annonce</button>` : '') +
+      `<button class="team-toggle" aria-expanded="false">Équipe</button>` +
       `<div class="film-head"><div class="film-main">` +
       (m.cast.length ? `<p class="credits">Avec ${m.cast.map(esc).join(', ')}</p>` : '') +
       (m.synopsis ? `<p class="synopsis">${esc(m.synopsis)}</p>` : '') +
@@ -2196,6 +2329,7 @@ function fillDetail(li) {
       `<ul class="credits links link-pills">${links.map((l) => `<li>${l}</li>`).join('')}</ul>` +
       `</aside></div>` +
       (m.trailer ? `<div class="trailer-box" data-yt="${esc(m.trailer)}"></div>` : '') +
+      `<div class="team-box" data-film="${m.id}"></div>` +
       (state.showOrder === 'time' ? showsByTime(it.shows) : places
         .map(({ t, ss }) => `<div class="place"><div class="place-name">${state.favs.has(t.id) ? '★ ' : ''}${esc(t.name)}<small>${fmtPlace(t.address || t.area)}${dist(t) != null ? ` · ${fmtDistance(dist(t))}` : ''}</small><a class="pill-link route-btn" href="${routeUrl(t)}" target="_blank" rel="noopener">Itinéraire</a></div>${timeChips(ss, t.id)}</div>`)
         .join(''));
@@ -2323,6 +2457,7 @@ const routeUrl = (t) => `https://www.google.com/maps/dir/?api=1&destination=${en
 const PANELS = {
   info: { cls: 'info-open', panel: '.film-head', btn: '.info-toggle' },
   trailer: { cls: 'trailer-open', panel: '.trailer-box', btn: '.trailer-toggle' },
+  team: { cls: 'team-open', panel: '.team-box', btn: '.team-toggle' },
 };
 // Lecteur YouTube sans ses boutons (controls=0) : lecture/pause et barre de progression dessinées par le site
 // et pilotent la vidéo par l'API YouTube (chargée à la première bande-annonce ouverte)
@@ -2439,7 +2574,7 @@ function slidePanel(box, kind, open) {
   if (!el) return;
   box.querySelector(`:scope > ${btn}`)?.setAttribute('aria-expanded', open);
   el.getAnimations().forEach((a) => a.cancel());
-  if (open) { box.classList.add(cls); kind === 'info' ? alignInfoCols(box) : loadTrailer(box); }
+  if (open) { box.classList.add(cls); ({ info: alignInfoCols, trailer: loadTrailer, team: loadTeam })[kind](box); }
   const done = () => { if (!open) { box.classList.remove(cls); if (kind === 'trailer') unloadTrailer(box); } };
   if (reducedMotion()) return done();
   const cs = getComputedStyle(el), h = el.offsetHeight;
@@ -2447,17 +2582,38 @@ function slidePanel(box, kind, open) {
   const full = { height: h + 'px', marginTop: cs.marginTop, marginBottom: cs.marginBottom, opacity: 1, overflow: 'hidden' };
   el.animate(open ? [shut, full] : [full, shut], PANEL_ANIM).onfinish = done;
 }
+// Équipe complète : chargée à l'ouverture ; à défaut, les noms du programme (réalisation et acteurs)
+async function loadTeam(box) {
+  const el = box.querySelector(':scope > .team-box');
+  if (el.childElementCount) return;
+  const m = P.movies[el.dataset.film];
+  const show = (groups) => {
+    el.innerHTML = groups.map((g) => `<h4>${esc(g.title)}</h4><ul>${g.people.map((p) => `<li><button type="button" data-name="${esc(p.name)}"${p.id ? ` data-id="${p.id}"` : ''}>${esc(p.name)}</button>${p.role && !fold(g.title).startsWith(fold(p.role)) ? `<small>${esc(p.role)}</small>` : ''}</li>`).join('')}</ul>`).join('') ||
+      '<p>Équipe inconnue.</p>';
+  };
+  el.innerHTML = '<p>Chargement…</p>';
+  let groups = [];
+  try { groups = (await allocinePage(`/cast/${m.allocineId}`)).groups; } catch { /* repli ci-dessous */ }
+  if (!groups.length) {
+    groups = [['Réalisation', m.directors], ['Acteurs et actrices', [...m.cast, ...m.more]]]
+      .filter(([, l]) => l.length).map(([title, l]) => ({ title, people: l.map((name) => ({ name })) }));
+  }
+  const h = el.offsetHeight;
+  el.getAnimations().forEach((a) => a.cancel());
+  show(groups);
+  if (box.classList.contains('team-open') && !reducedMotion()) el.animate([{ height: h + 'px' }, { height: el.offsetHeight + 'px' }], PANEL_ANIM);
+}
 function togglePanel(box, kind) {
-  const other = kind === 'info' ? 'trailer' : 'info';
-  const anyBefore = box.classList.contains('info-open') || box.classList.contains('trailer-open');
+  const all = Object.keys(PANELS);
+  const anyBefore = all.some((k) => box.classList.contains(PANELS[k].cls));
   const open = !box.classList.contains(PANELS[kind].cls);
-  if (open && box.classList.contains(PANELS[other].cls)) slidePanel(box, other, false);
+  if (open) for (const k of all) if (k !== kind && box.classList.contains(PANELS[k].cls)) slidePanel(box, k, false);
   slidePanel(box, kind, open);
   // l'espace au-dessus des séances diffère entre fiche ouverte et fermée : il suit le même mouvement
   const bt = box.querySelector(':scope > .by-time');
   if (!bt || anyBefore === open || reducedMotion()) return;
   bt.getAnimations().forEach((a) => a.cancel());
-  const cur = ['info-open', 'trailer-open'].filter((c) => box.classList.contains(c));
+  const cur = all.map((k) => PANELS[k].cls).filter((c) => box.classList.contains(c));
   const withPanel = getComputedStyle(bt).paddingTop;
   box.classList.remove(...cur);
   const without = getComputedStyle(bt).paddingTop;
@@ -2923,6 +3079,7 @@ function renderPrefs() {
     `<div class="ctl-row" data-k="pdf"><label class="pop-opt"><input type="checkbox" value="pdf" ${state.hiddenControls.has('pdf') ? '' : 'checked'} /><span>${esc(labels.pdf)}</span></label></div>`;
   // Classer les films par note : un second bouton à droite de chaque note affichée (une seule à la fois)
   const sortKey = defaultSort();
+  $('#alertsOn').checked = state.alertsOn;
   $('#sortRatingOn').checked = sortKey !== 'copies';
   const pick = (r) =>
     sortKey === 'copies' ? '' : `<label class="pop-opt sort-pick" title="Classer les films par cette note"><input type="radio" name="sortRating" value="${r.key}" aria-label="Classer les films par ${esc(r.title)}" ${sortKey === r.key ? 'checked' : ''} ${state.showRatings.has(r.key) ? '' : 'disabled'} /></label>`;
@@ -2944,10 +3101,10 @@ function dropGoneCinemas() { // ne garder que des cinémas encore présents
 // Jour, tri, « Favoris » et fiches dépliées de chaque profil, le temps de la visite
 const visits = new Map();
 function loadProfile(id) {
-  visits.set(profileId, { date: state.date, sort: state.sort, onlyFavs: state.onlyFavs, open: state.open });
+  visits.set(profileId, { date: state.date, sort: state.sort, onlyFavs: state.onlyFavs, onlyAlerts: state.onlyAlerts, open: state.open });
   profileId = id;
   localStorage.setItem(ACTIVE_KEY, id);
-  Object.assign(state, profileState(), { sort: defaultSort(), date: 'week', onlyFavs: false, open: new Set(), selected: null }, visits.get(id));
+  Object.assign(state, profileState(), { sort: defaultSort(), date: 'week', onlyFavs: false, onlyAlerts: false, open: new Set(), selected: null }, visits.get(id));
   dropGoneCinemas();
   for (const k of state.hiddenControls) if (FILTERS[k] && isActive(k)) resetControl(k); // pas de filtre actif invisible
 }
@@ -3681,6 +3838,12 @@ function bindPrefs() {
     store.set('sortRating', k);
     state.sort = defaultSort();
     renderPrefs();
+    render();
+  };
+  $('#alertsOn').onchange = (e) => {
+    state.alertsOn = e.target.checked;
+    store.set('alertsOn', state.alertsOn);
+    for (const k of Object.keys(faceCache)) delete faceCache[k];
     render();
   };
   $('#sortRatingOn').onchange = (e) => {
