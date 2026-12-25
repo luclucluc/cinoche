@@ -3644,13 +3644,13 @@ function renderFriends() {
       ${picker}
       ${on ? `<p class="hint">Envoyez ce lien aux personnes de votre choix : en l’ouvrant, elles pourront suivre ce profil et vous les suivrez en retour.</p>
       ${linkField}
-      <div class="btns">${qrButton}</div><div class="btns"><button class="btn danger" data-f="unshare">Ne plus partager ce profil</button></div>${qrBox}`
+      <div class="btns">${qrButton}</div>${qrBox}<div class="btns"><button class="btn danger" data-f="unshare">Ne plus partager ce profil</button></div>`
       : `<p class="hint">Ce profil n’est pas partagé.</p><div class="btns"><button class="btn primary" data-f="create">Partager ce profil</button></div>`}`;
   } else {
     html += `<p>Partagé sous le nom <b>${esc(prof.name)}</b>.</p>
       <p class="hint">Envoyez ce lien aux personnes de votre choix : en l’ouvrant, elles pourront vous suivre et vous les suivrez en retour.</p>
       ${prof.share ? linkField : ''}
-      ${qrButton ? `<div class="btns">${qrButton}</div>` : ''}<div class="btns"><button class="btn danger" data-f="stop">Arrêter le partage</button></div>${qrBox}`;
+      ${qrButton ? `<div class="btns">${qrButton}</div>${qrBox}` : ''}<div class="btns"><button class="btn danger" data-f="stop">Arrêter le partage</button></div>`;
   }
   html += '</section>';
 
