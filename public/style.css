@@ -374,11 +374,12 @@ main { padding: 0 var(--pad) 0 var(--gutter); min-width: 0; }
 .title.with-fav { display: flex; align-items: center; justify-content: space-between; gap: 12px; } /* ordinateur : contenu centré dans la ligne */
 .title.with-fav > .ap { align-self: center; }
 /* Signet centré sur la première ligne du titre (hauteur d'une ligne), même si le titre en fait deux */
-.mfav { flex: none; display: inline-grid; place-items: center; height: calc(var(--fs-title) * 1.2); box-sizing: border-box; margin-left: 0; padding: 0 2px; border: 0; background: none; color: var(--ink); cursor: pointer; }
+.mfav { flex: none; display: inline-grid; place-items: center; height: calc(var(--fs-title) * 1.2); box-sizing: border-box; margin-left: 0; padding: 0 2px; border: 0; background: none; color: var(--key); cursor: pointer; }
 .mfav svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: miter; }
 .mfav:not(.on):not(.seen) { opacity: .45; }
 .mfav:hover { opacity: 1; }
 .mfav.on svg { fill: currentColor; }
+.mfav.seen { color: var(--ink); } /* « vu » est commun aux profils : pas de couleur */
 .mfav.seen svg { stroke-width: 2.4; }
 
 /* Détail */
@@ -596,7 +597,10 @@ body.no-scroll { overflow: hidden; }
   .list-head { display: none; }
   .row, #results.map-mode .row, .row.film-row, #results.map-mode .row.film-row { grid-template-columns: var(--poster) minmax(0, 1fr); gap: 4px var(--pgap); align-items: start; }
   .year-col { display: none; }
-  .film-row .who .year { display: inline; margin-left: auto; padding-left: 10px; } /* année calée à droite */
+  /* année à la suite du réalisateur, dans le même style : « Denis Villeneuve (2026) » */
+  .film-row .who .year { display: inline; color: inherit; font-variant-numeric: inherit; }
+  .film-row .who .year:not(:empty)::before { content: ' ('; }
+  .film-row .who .year:not(:empty)::after { content: ')'; }
   .poster { grid-row: span 3; }
   .title .ap { display: none; }
   .poster:has(.ap-badge) { position: relative; }
@@ -608,7 +612,7 @@ body.no-scroll { overflow: hidden; }
   :root { --fs-title: calc(17px * var(--fs-k)); }
   .title { line-height: 1.08; } /* titres sur deux lignes plus serrés */
   .who { flex-direction: row; gap: 10px; align-items: baseline; font-size: var(--fs-text); }
-  .film-row .who { margin-top: -3px; } /* blanc entre titre et réalisateur réduit de moitié (6 → 3 px) */
+  .film-row .who { display: block; margin-top: -3px; } /* blanc entre titre et réalisateur réduit de moitié (6 → 3 px) */
   /* Notes sur une seule ligne : elles débordent jusqu'au bord de l'écran et glissent horizontalement */
   .cells { display: flex; flex-wrap: nowrap; align-items: center; gap: 4px 14px; margin-top: 4px; margin-right: calc(-1 * var(--pad)); padding-right: var(--pad); overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
   .cells::-webkit-scrollbar { display: none; }
@@ -654,9 +658,9 @@ body.no-scroll { overflow: hidden; }
   .burger:hover, body.filters-open .burger { background: var(--hover); }
   #burgerBtn svg { width: 22px; height: 22px; } /* picto du menu un peu plus grand */
   .search input { width: 0; } /* la recherche prend la place restante, sans pousser les boutons à la ligne */
-  /* Recherche en cours de saisie : le champ prend toute la ligne, les boutons s'effacent */
-  .top:has(.search:focus-within) .burger { display: none; }
-  .top:has(.search:focus-within) .search-close { display: flex; }
+  /* Recherche en cours de saisie, ou champ rempli : il prend toute la ligne, les boutons s'effacent */
+  .top:has(.search:focus-within, .search input:not(:placeholder-shown)) .burger { display: none; }
+  .top:has(.search:focus-within, .search input:not(:placeholder-shown)) .search-close { display: flex; }
   .search-close { order: 2; align-items: center; justify-content: center; flex: none; width: 46px; height: var(--subhead-h); padding: 0; border: 0; border-left: 1px solid var(--line); border-bottom: 1px solid var(--line); background: var(--bg); color: var(--ink); font-size: var(--fs-text); cursor: pointer; }
   .top-account { order: 2; border-right: 0; border-left: 1px solid var(--line); }
   body.filters-open .top-account { background: var(--bg); }
@@ -670,12 +674,11 @@ body.no-scroll { overflow: hidden; }
      tant qu'on n'y touche pas, puis prend toute la ligne (le champ reste focalisable : pas de display:none) */
   .burger { flex: 1 1 0; width: auto; }
   .search { position: relative; justify-content: center; padding: 0; color: var(--ink); }
-  .search:not(:focus-within) { gap: 0; cursor: pointer; }
+  .search:not(:focus-within):not(:has(input:not(:placeholder-shown))) { gap: 0; cursor: pointer; }
   /* Croix d'effacement : plus grande et décollée du bord, avec une zone de toucher confortable */
   .search .x-circle { box-sizing: content-box; width: 16px; height: 16px; padding: 9px 14px; margin-left: -6px; }
-  .search:not(:focus-within) input, .search:not(:focus-within) .x-circle { position: absolute; width: 1px; opacity: 0; pointer-events: none; }
-  .search:not(:focus-within):has(input:not(:placeholder-shown)) { background: var(--active); } /* recherche en cours, champ refermé */
-  .top:has(.search:focus-within) .search { justify-content: flex-start; padding-left: 12px; color: var(--muted); }
+  .search:not(:focus-within):not(:has(input:not(:placeholder-shown))) input, .search:not(:focus-within):not(:has(input:not(:placeholder-shown))) .x-circle { position: absolute; width: 1px; opacity: 0; pointer-events: none; }
+  .top:has(.search:focus-within, .search input:not(:placeholder-shown)) .search { justify-content: flex-start; padding-left: 12px; color: var(--muted); }
   .results-bar { display: none; } /* le bouton Filtres est remplacé par le burger */
   .layout { display: block; }
   main { --pad: 10px; padding-left: var(--pad); } /* marges latérales de la liste plus étroites */
@@ -1384,27 +1387,14 @@ html { touch-action: manipulation; } /* pas de zoom par double appui */
 .install-steps .ico .dot { fill: currentColor; stroke: none; }
 
 /* ---------- Profils ---------- */
-/* Onglets : sous les boutons du haut sur mobile (avec la carte au bout), sous Liste / Carte dans la colonne sur ordinateur.
-   Absents tant qu'il n'y a qu'un profil. */
-.ptabs { display: flex; overflow-x: auto; scrollbar-width: none; }
-.ptabs::-webkit-scrollbar { display: none; }
-.ptabs button { flex: 1 0 auto; display: inline-flex; align-items: center; justify-content: center; gap: 6px; max-width: 100%; border: 0; background: none; color: var(--ink); font: var(--fs-text) var(--sans); white-space: nowrap; }
+/* Onglets sous Liste / Carte, sur ordinateur, à partir de deux profils ; sur mobile on glisse d'un profil à l'autre */
+.ptabs { display: flex; flex-wrap: wrap; border-bottom: 1px solid var(--line); }
+.ptabs button { flex: 1 0 auto; display: inline-flex; align-items: center; justify-content: center; gap: 6px; max-width: 100%; min-height: var(--subhead-h); padding: 0 10px; border: 0; background: none; color: var(--ink); font: var(--fs-text) var(--sans); white-space: nowrap; }
+.ptabs button:hover { background: var(--hover); }
+.ptabs button.on { background: var(--key); color: #fff; }
+.ptabs button.on .prof-dot { background: #fff; }
+@media (max-width: 860px) { .ptabs { display: none; } }
 .prof-dot { flex: none; display: inline-block; width: 10px; height: 10px; border-radius: 50% !important; background: var(--c); }
-@media (max-width: 860px) {
-  .ptabs { order: 4; flex-basis: 100%; height: var(--subhead-h); }
-  .ptabs button { padding: 2px 14px 0; border-bottom: 2px solid transparent; color: rgba(255, 255, 255, .8); }
-  .ptabs button.on { color: #fff; font-weight: 700; border-bottom-color: #fff; }
-  .ptabs .prof-dot { box-shadow: 0 0 0 1px rgba(255, 255, 255, .7); }
-}
-@media (min-width: 861px) {
-  .ptabs { flex-wrap: wrap; border-bottom: 1px solid var(--line); }
-  .ptabs button { min-height: var(--subhead-h); padding: 0 10px; }
-  .ptabs button:hover { background: var(--hover); }
-  .ptabs button.on { background: var(--key); color: #fff; }
-  .ptabs button.on .prof-dot { background: #fff; }
-  .ptabs [data-tomap] { display: none; } /* le bouton Carte est juste au-dessus */
-  .sidebar .ptabs + .filters { margin-top: 0; }
-}
 /* Compte → Profils : nom, couleur, suppression */
 .prof-list { list-style: none; margin: 0 0 12px; padding: 0; }
 .prof-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--hair); }
@@ -1423,3 +1413,16 @@ html { touch-action: manipulation; } /* pas de zoom par double appui */
 /* Amis : QR code du lien d'invitation, assez grand pour être scanné d'un téléphone à l'autre */
 .friend-qr { margin-top: 14px; text-align: center; }
 .friend-qr svg { display: block; width: min(280px, 100%); height: auto; margin: 0 auto 10px; background: #fff; }
+
+/* Amis qui ont aussi le film en favori : gélules sous le signet, qui défilent à la verticale s'il y en a beaucoup.
+   Posées par-dessus la ligne : elles ne changent pas sa hauteur. */
+.fav-col { position: relative; flex: none; display: inline-flex; justify-content: flex-end; }
+.pals { position: absolute; z-index: 1; top: 100%; right: 0; display: flex; flex-direction: column; gap: 3px; width: 34px; max-height: 36px; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; }
+.pals::-webkit-scrollbar { display: none; }
+.pals i { flex: none; box-sizing: border-box; height: 15px; padding: 0 2px; border-radius: 999px !important; background: var(--hair); color: var(--ink); font: 600 9px/15px var(--sans); text-align: center; white-space: nowrap; overflow: hidden; }
+@media (max-width: 860px) {
+  .pals { max-height: 62px; } /* du signet au bas de l'affiche : trois gélules et le haut de la suivante */
+  .fav-col:has(.pals) { min-width: 34px; }
+  .film-row:has(.pals) .who { padding-right: 40px; }
+  #results .film-row:has(.pals) .cells { margin-right: 40px; padding-right: 0; } /* les notes s'arrêtent avant les gélules */
+}
