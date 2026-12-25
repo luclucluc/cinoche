@@ -3597,12 +3597,13 @@ function renderFriends() {
   const askName = (id) => `<label class="friend-name">Votre pseudo<input id="${id}" maxlength="40" placeholder="Ex. Camille" autocomplete="nickname" /></label>`;
   const many = profiles().length > 1;
   const pick = pickedProfile();
-  const picker = !many ? '' : `<p class="hint">Profil à partager :</p><div class="seg share-pick" role="group" aria-label="Profil à partager">${profiles().map((p) =>
+  const picker = !many ? '' : `<div class="seg share-pick" role="group" aria-label="Profil à partager">${profiles().map((p) =>
     `<button type="button" data-f="pick" data-id="${p.id}" aria-pressed="${p.id === pick.id}"${p.id === pick.id ? ' class="on"' : ''}><i class="prof-dot" style="--c:${colorOf(p)}"></i>${esc(p.name)}</button>`).join('')}</div>`;
   // QR code du lien, à faire scanner par un ami à côté de soi ; il reste affiché si le panneau se redessine
   const link = prof?.share ? followLink(shareOf(prof, pick.id)) : null;
   const qrOn = !!link && friendQr?.link === link;
-  const qrButton = link ? `<button class="btn" data-f="qr" aria-expanded="${qrOn}">${qrOn ? 'Masquer le QR code' : 'QR code'}</button>` : '';
+  const linkField = `<div class="copy-field"><input class="friend-link" readonly aria-label="Lien d’invitation" value="${esc(link || '')}" /><button type="button" data-f="copy" aria-label="Copier le lien" title="Copier le lien">${COPY_ICON}</button></div>`;
+  const qrButton = link ? `<button class="btn primary" data-f="qr" aria-expanded="${qrOn}">${qrOn ? 'Masquer le QR code' : 'QR code'}</button>` : '';
   const qrBox = qrOn ? `<div class="friend-qr">${friendQr.svg}<p class="hint">Votre ami le scanne avec l’appareil photo de son téléphone, puis accepte l’invitation.</p></div>` : '';
   let html = '';
   // Messages en tête du panneau : visibles sans faire défiler
@@ -3632,24 +3633,24 @@ function renderFriends() {
   } else if (!hasAccount()) {
     html += `<p class="hint">Pour inviter des amis, il faut un compte synchronisé (sans e-mail ni mot de passe) : il garde votre profil en ligne.</p>
       ${picker}${askName('friendName')}
-      <div class="btns"><button class="btn" data-f="create">Créer mon compte et mon lien d’invitation</button></div>`;
+      <div class="btns"><button class="btn primary" data-f="create">Créer mon compte et mon lien d’invitation</button></div>`;
   } else if (!prof) {
     html += `<p class="hint">Choisissez un pseudo : vos amis le verront avec vos favoris, vos alertes et vos films vus.</p>
       ${picker}${askName('friendName')}
-      <div class="btns"><button class="btn" data-f="create">Créer mon lien d’invitation</button></div>`;
+      <div class="btns"><button class="btn primary" data-f="create">Créer mon lien d’invitation</button></div>`;
   } else if (many) {
     const on = !!prof.share && sharedIds(prof).includes(pick.id);
     html += `<p>Votre pseudo : <b>${esc(prof.name)}</b>. Vos amis voient les favoris et les alertes du profil partagé, et vos films vus.</p>
       ${picker}
       ${on ? `<p class="hint">Envoyez ce lien aux personnes de votre choix : en l’ouvrant, elles pourront suivre ce profil et vous les suivrez en retour.</p>
-      <input class="friend-link" readonly aria-label="Lien d’invitation" value="${esc(followLink(shareOf(prof, pick.id)))}" />
-      <div class="btns"><button class="btn" data-f="send">Envoyer le lien</button>${qrButton}<button class="btn danger" data-f="unshare">Ne plus partager ce profil</button></div>${qrBox}`
-      : `<p class="hint">Ce profil n’est pas partagé.</p><div class="btns"><button class="btn" data-f="create">Partager ce profil</button></div>`}`;
+      ${linkField}
+      <div class="btns">${qrButton}</div><div class="btns"><button class="btn danger" data-f="unshare">Ne plus partager ce profil</button></div>${qrBox}`
+      : `<p class="hint">Ce profil n’est pas partagé.</p><div class="btns"><button class="btn primary" data-f="create">Partager ce profil</button></div>`}`;
   } else {
     html += `<p>Partagé sous le nom <b>${esc(prof.name)}</b>.</p>
       <p class="hint">Envoyez ce lien aux personnes de votre choix : en l’ouvrant, elles pourront vous suivre et vous les suivrez en retour.</p>
-      ${prof.share ? `<input class="friend-link" readonly value="${esc(followLink(shareOf(prof, pick.id)))}" />` : ''}
-      <div class="btns"><button class="btn" data-f="send"${prof.share ? '' : ' disabled'}>Envoyer le lien</button>${qrButton}<button class="btn danger" data-f="stop">Arrêter le partage</button></div>${qrBox}`;
+      ${prof.share ? linkField : ''}
+      ${qrButton ? `<div class="btns">${qrButton}</div>` : ''}<div class="btns"><button class="btn danger" data-f="stop">Arrêter le partage</button></div>${qrBox}`;
   }
   html += '</section>';
 
@@ -3705,6 +3706,11 @@ async function onFriendsClick(e) {
   if (closeFriendMenu() && !b) { e.preventDefault(); return; } // toucher ailleurs ferme seulement le menu
   if (!b) return;
   const act = b.dataset.f;
+  if (act === 'copy') {
+    const field = b.previousElementSibling;
+    if (!await copyFrom(b, field.value, 'Lien copié')) { field.focus(); field.setSelectionRange(0, field.value.length); }
+    return;
+  }
   if (act === 'tab') { // Favoris / Vus / Alertes : sur place, sans redessiner le panneau
     const box = b.closest('.friend'), tab = b.dataset.tab;
     friendTab.set(box.dataset.share, tab);
@@ -3743,11 +3749,6 @@ async function onFriendsClick(e) {
       } else if (act === 'create' && mine) {
         friendsOk = 'Votre lien d’invitation est prêt : envoyez-le à vos amis.';
       }
-    } else if (act === 'send') {
-      const link = followLink(shareOf(store.get('profile', null), pickedProfile().id));
-      const text = 'Suis-moi sur Cinoche : mes films favoris et mes films vus.';
-      if (navigator.share) { try { await navigator.share({ title: 'Cinoche', text, url: link }); } catch { /* annulé */ } }
-      else { await navigator.clipboard.writeText(link); b.textContent = 'Lien copié ✓'; return setTimeout(renderFriends, 1500); }
     } else if (act === 'qr') {
       const link = followLink(shareOf(store.get('profile', null), pickedProfile().id));
       friendQr = friendQr?.link === link ? null : { link, svg: await sync.qrSvg(link) };
@@ -3855,7 +3856,7 @@ function renderSync(st = sync.syncState()) {
   } else if (st.key) {
     // Sous la clé, pastille de synchronisation : le picto relance l'échange (récupère la version en ligne, puis envoie celle d'ici)
     html = `<p class="hint">Vos préférences (y compris votre position enregistrée) suivent sur tous les appareils où vous utilisez cette clé.</p>
-      <div class="sync-key"><code>${esc(sync.formatKey(st.key))}</code><button type="button" data-sync="copy-key" aria-label="Copier la clé" title="Copier la clé"><svg class="i-copy" viewBox="0 0 24 24" aria-hidden="true"><rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2" /><path d="M15.5 8.5V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7.5a2 2 0 0 0 2 2h2.5" /></svg><svg class="i-ok" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg></button><button type="button" data-sync="copy-link" aria-label="Copier le lien" title="Copier le lien"><svg class="i-copy" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4.2 4.2 0 0 0 6 0l3-3a4.2 4.2 0 0 0-6-6l-1.2 1.2" /><path d="M14 10a4.2 4.2 0 0 0-6 0l-3 3a4.2 4.2 0 0 0 6 6l1.2-1.2" /></svg><svg class="i-ok" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg></button></div>
+      <div class="sync-key"><code>${esc(sync.formatKey(st.key))}</code><button type="button" data-sync="copy-key" aria-label="Copier la clé" title="Copier la clé">${COPY_ICON}</button><button type="button" data-sync="copy-link" aria-label="Copier le lien" title="Copier le lien"><svg class="i-copy" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4.2 4.2 0 0 0 6 0l3-3a4.2 4.2 0 0 0-6-6l-1.2 1.2" /><path d="M14 10a4.2 4.2 0 0 0-6 0l-3 3a4.2 4.2 0 0 0 6 6l1.2-1.2" /></svg><svg class="i-ok" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg></button></div>
       <p class="hint"><b>Gardez cette clé</b> : c’est le seul moyen de retrouver vos préférences. Pour ajouter un appareil, copiez-la et collez-la dans Compte sur cet appareil, ou ouvrez-y le lien.</p>
       ${st.shortened ? '<p class="hint"><b>Voici votre nouvelle clé courte.</b> L’ancienne reste valable : vos autres appareils et vos amis n’ont rien à changer.</p>' : ''}
       ${sync.isLongKey(st.key) ? `<p class="hint">Cette clé est longue : vous pouvez en obtenir une de 8 caractères. L’ancienne restera valable et vous gardez vos amis.</p>
@@ -3875,6 +3876,16 @@ function renderSync(st = sync.syncState()) {
   renderProfiles();
 }
 
+// Picto de copie au bout d'un champ : il devient une coche un instant ; faux si le navigateur refuse la copie
+const COPY_ICON = '<svg class="i-copy" viewBox="0 0 24 24" aria-hidden="true"><rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2" /><path d="M15.5 8.5V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7.5a2 2 0 0 0 2 2h2.5" /></svg><svg class="i-ok" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>';
+async function copyFrom(b, text, done) {
+  try { await navigator.clipboard.writeText(text); } catch { return false; }
+  b.classList.add('done');
+  b.setAttribute('aria-label', done);
+  setTimeout(() => { b.classList.remove('done'); b.setAttribute('aria-label', b.title); }, 1500);
+  return true;
+}
+
 function bindSync() {
   $('#syncModeSeg').onclick = (e) => {
     const b = e.target.closest('[data-mode]');
@@ -3892,19 +3903,11 @@ function bindSync() {
     switch (b.dataset.sync) {
       case 'create': sync.createAccount(); break;
       case 'copy-key':
-      case 'copy-link': { // le picto devient une coche ; si la copie est refusée, de quoi copier à la main
-        const link = b.dataset.sync === 'copy-link', label = b.title;
-        try {
-          await navigator.clipboard.writeText(link ? sync.shareLink() : sync.formatKey(st.key));
-          b.classList.add('done');
-          b.setAttribute('aria-label', link ? 'Lien copié' : 'Clé copiée');
-          setTimeout(() => { b.classList.remove('done'); b.setAttribute('aria-label', label); }, 1500);
-        } catch {
-          if (link) prompt('Copiez ce lien :', sync.shareLink());
-          else getSelection().selectAllChildren($('#syncBody .sync-key code'));
-        }
+        if (!await copyFrom(b, sync.formatKey(st.key), 'Clé copiée')) getSelection().selectAllChildren($('#syncBody .sync-key code'));
         break;
-      }
+      case 'copy-link':
+        if (!await copyFrom(b, sync.shareLink(), 'Lien copié')) prompt('Copiez ce lien :', sync.shareLink());
+        break;
       case 'shorten': sync.shortenKey(); break;
       case 'now': sync.syncNow(); break;
       case 'leave':
