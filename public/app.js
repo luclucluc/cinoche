@@ -3162,11 +3162,13 @@ function showPanel(panel, overlay) {
   panel.classList.add('open');
   overlay.classList.add('open');
   document.body.classList.add('no-scroll');
+  paintStatusBar();
 }
 function hidePanel(panel, overlay) {
   panel.classList.remove('open');
   overlay.classList.remove('open');
   document.body.classList.remove('no-scroll');
+  paintStatusBar();
   panel._hideTimer = setTimeout(() => { panel.hidden = overlay.hidden = true; }, PANEL_MS);
 }
 
@@ -3327,13 +3329,18 @@ function loadProfile(id) {
   dropGoneCinemas();
   for (const k of state.hiddenControls) if (FILTERS[k] && isActive(k)) resetControl(k); // pas de filtre actif invisible
 }
+// Barre d'état du téléphone : comme la barre du haut, ou noire sous l'en-tête de Compte, Amis et Films vus
+function paintStatusBar() {
+  const panel = ['#prefs', '#seenPanel', '#friendsPanel'].some((id) => $(id).classList.contains('open'));
+  $('meta[name="theme-color"]').content = panel ? '#000000' : document.documentElement.style.getPropertyValue('--top') || '#000000';
+}
 // Couleur du profil sur les boutons noirs, et onglets sur ordinateur (à partir de deux profils)
 function paintProfile() {
   const list = profiles(), color = colorOf(profileOf(profileId));
   document.documentElement.style.setProperty('--key', color);
-  const top = state.view === 'map' ? '#000000' : color; // la carte n'appartient à aucun profil : barre du haut noire
+  const top = state.view === 'map' ? '#000000' : color; // la carte n'appartient à aucun profil : barres du haut et du bas noires
   document.documentElement.style.setProperty('--top', top);
-  $('meta[name="theme-color"]').content = top;
+  paintStatusBar();
   const tabs = $('#ptabs');
   tabs.hidden = list.length < 2;
   tabs.innerHTML = tabs.hidden ? '' : list.map((p) => {
@@ -3347,8 +3354,8 @@ function profilesHtml() {
   const list = profiles();
   if (!hasAccount() && list.length < 2) return '<p class="hint">Avec un compte synchronisé, vous pouvez créer plusieurs profils, chacun avec sa couleur, ses favoris, ses filtres et ses réglages. Créez d’abord un compte ci-dessus.</p>';
   return `<p class="hint">Chaque profil a sa page, avec sa couleur, ses favoris, ses filtres et ses réglages. Les films vus sont communs à tous.${list.length > 1 ? '<span class="touch-only"> Glissez sur le côté pour passer de l’un à l’autre.</span>' : ''}</p>
-    <ul class="prof-list">${list.map((p) => `<li class="prof-row" data-id="${p.id}">
-      <input value="${esc(p.name)}" maxlength="20" aria-label="Nom du profil" autocomplete="off" />
+    <ul class="prof-list">${list.map((p) => `<li class="prof-row" data-id="${p.id}" data-k="${p.id}">
+      <input value="${esc(p.name)}" maxlength="20" aria-label="Nom du profil" autocomplete="off" />${list.length > 1 ? '<span class="ctl-drag" aria-label="Déplacer" title="Faire glisser pour changer l’ordre">≡</span>' : ''}
       <div class="prof-colors" role="group" aria-label="Couleur">${Object.entries(PROFILE_COLORS).map(([k, [label, c]]) => `<button type="button" data-color="${k}" style="--c:${c}" title="${label}" aria-label="${label}" aria-pressed="${p.color === k}"${p.color === k ? ' class="on"' : ''}></button>`).join('')}</div>
       ${list.length > 1 ? '<button type="button" class="btn danger" data-prof="del">Supprimer</button>' : ''}</li>`).join('')}</ul>
     ${canAddProfile() ? '<div class="btns"><button type="button" class="btn" data-prof="add">+ Ajouter un profil</button></div>' : ''}`;
@@ -3848,14 +3855,13 @@ function renderSync(st = sync.syncState()) {
   } else if (st.key) {
     // Sous la clé, pastille de synchronisation : le picto relance l'échange (récupère la version en ligne, puis envoie celle d'ici)
     html = `<p class="hint">Vos préférences (y compris votre position enregistrée) suivent sur tous les appareils où vous utilisez cette clé.</p>
-      <div class="sync-key"><code>${esc(sync.formatKey(st.key))}</code></div>
+      <div class="sync-key"><code>${esc(sync.formatKey(st.key))}</code><button type="button" data-sync="copy-key" aria-label="Copier la clé" title="Copier la clé"><svg class="i-copy" viewBox="0 0 24 24" aria-hidden="true"><rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2" /><path d="M15.5 8.5V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7.5a2 2 0 0 0 2 2h2.5" /></svg><svg class="i-ok" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg></button><button type="button" data-sync="copy-link" aria-label="Copier le lien" title="Copier le lien"><svg class="i-copy" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4.2 4.2 0 0 0 6 0l3-3a4.2 4.2 0 0 0-6-6l-1.2 1.2" /><path d="M14 10a4.2 4.2 0 0 0-6 0l-3 3a4.2 4.2 0 0 0 6 6l1.2-1.2" /></svg><svg class="i-ok" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg></button></div>
       <p class="hint"><b>Gardez cette clé</b> : c’est le seul moyen de retrouver vos préférences. Pour ajouter un appareil, copiez-la et collez-la dans Compte sur cet appareil, ou ouvrez-y le lien.</p>
       ${st.shortened ? '<p class="hint"><b>Voici votre nouvelle clé courte.</b> L’ancienne reste valable : vos autres appareils et vos amis n’ont rien à changer.</p>' : ''}
       ${sync.isLongKey(st.key) ? `<p class="hint">Cette clé est longue : vous pouvez en obtenir une de 8 caractères. L’ancienne restera valable et vous gardez vos amis.</p>
       <div class="btns"><button class="btn" data-sync="shorten"${st.busy ? ' disabled' : ''}>Obtenir une clé courte</button></div>${st.keyError ? `<p class="hint sync-error">${esc(st.keyError)}</p>` : ''}` : ''}
       <div class="sync-status"><button class="sync-refresh${st.busy ? ' busy' : ''}" data-sync="now"${st.busy ? ' disabled' : ''} aria-label="Synchroniser maintenant" title="Synchroniser maintenant"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3" /><path d="M19.5 4v4.5H15" /></svg></button>
         <span>${st.busy ? 'Synchronisation…' : st.error ? 'Synchronisation à refaire' : 'Synchronisé avec les données les plus récentes'}${when && !st.busy ? `<small>${esc(when)}</small>` : ''}</span></div>
-      <div class="btns"><button class="btn" data-sync="copy-key">Copier la clé</button><button class="btn" data-sync="copy-link">Copier le lien</button></div>
       <div class="btns"><button class="btn danger" data-sync="leave">Quitter sur ce navigateur</button><button class="btn danger" data-sync="delete">Supprimer le compte</button></div>`;
   } else {
     html = `<p class="hint">Sans e-mail ni mot de passe : une <b>clé secrète</b> donne accès à vos préférences sur tous vos navigateurs et appareils. <a href="confidentialite.html">Données et confidentialité</a></p>
@@ -3883,11 +3889,22 @@ function bindSync() {
     const b = e.target.closest('[data-sync]');
     if (!b) return;
     const st = sync.syncState();
-    const flash = (txt) => { const t = b.textContent; b.textContent = txt; setTimeout(() => (b.textContent = t), 1500); };
     switch (b.dataset.sync) {
       case 'create': sync.createAccount(); break;
-      case 'copy-key': await navigator.clipboard?.writeText(sync.formatKey(st.key)).catch(() => {}); flash('Clé copiée'); break;
-      case 'copy-link': await navigator.clipboard?.writeText(sync.shareLink()).catch(() => {}); flash('Lien copié'); break;
+      case 'copy-key':
+      case 'copy-link': { // le picto devient une coche ; si la copie est refusée, de quoi copier à la main
+        const link = b.dataset.sync === 'copy-link', label = b.title;
+        try {
+          await navigator.clipboard.writeText(link ? sync.shareLink() : sync.formatKey(st.key));
+          b.classList.add('done');
+          b.setAttribute('aria-label', link ? 'Lien copié' : 'Clé copiée');
+          setTimeout(() => { b.classList.remove('done'); b.setAttribute('aria-label', label); }, 1500);
+        } catch {
+          if (link) prompt('Copiez ce lien :', sync.shareLink());
+          else getSelection().selectAllChildren($('#syncBody .sync-key code'));
+        }
+        break;
+      }
       case 'shorten': sync.shortenKey(); break;
       case 'now': sync.syncNow(); break;
       case 'leave':
@@ -4022,16 +4039,16 @@ function bindPrefs() {
 
   // Boutons affichés dans la colonne de filtres
   // Ordre des boutons et des notes : on fait glisser une ligne par sa poignée ≡
-  const sortable = (list, done) => list.addEventListener('pointerdown', (e) => {
+  const sortable = (list, done, rows = '.ctl-row') => list.addEventListener('pointerdown', (e) => {
     const handle = e.target.closest('.ctl-drag');
     if (!handle) return;
     e.preventDefault();
-    const row = handle.closest('.ctl-row');
+    const row = handle.closest(rows);
     row.classList.add('dragging');
     // suivi sur toute la page : déplacer la ligne dans la liste ferait perdre le suivi d'un écouteur posé sur elle
     const move = (ev) => {
       if (ev.pointerId !== e.pointerId) return;
-      for (const r of list.querySelectorAll('.ctl-row:has(.ctl-drag)')) {
+      for (const r of list.querySelectorAll(rows + ':has(.ctl-drag)')) {
         if (r === row) continue;
         const b = r.getBoundingClientRect();
         if (ev.clientY < b.top + b.height / 2 && r.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING) { r.before(row); break; }
@@ -4044,7 +4061,7 @@ function bindPrefs() {
       removeEventListener('pointerup', up);
       removeEventListener('pointercancel', up);
       row.classList.remove('dragging');
-      done([...list.querySelectorAll('.ctl-row:has(.ctl-drag)')].map((r) => r.dataset.k));
+      done([...list.querySelectorAll(rows + ':has(.ctl-drag)')].map((r) => r.dataset.k));
     };
     addEventListener('pointermove', move);
     addEventListener('pointerup', up);
@@ -4052,6 +4069,15 @@ function bindPrefs() {
   });
   sortable($('#controlList'), (order) => { changeSetting('controlsOrder', () => order); render(); });
   sortable($('#ratingList'), (order) => { changeSetting('ratingsOrder', () => order); render(); }); // liste, en-tête de tri et fiches dans le nouvel ordre
+  sortable($('#profBody'), (order) => { // l'ordre des profils est aussi celui des pages quand on glisse sur le côté
+    document.activeElement?.blur(); // nom en cours de saisie : enregistré avant de redessiner
+    const list = profiles(), rank = (p) => { const i = order.indexOf(p.id); return i < 0 ? order.length : i; };
+    const next = [...list].sort((a, b) => rank(a) - rank(b));
+    if (next.every((p, i) => p.id === list[i].id)) return;
+    saveProfiles(next);
+    renderProfiles();
+    render();
+  }, '.prof-row');
   $('#controlList').onchange = (e) => {
     const k = e.target.value, on = e.target.checked;
     changeSetting('hiddenControls', toggled(k, !on));
