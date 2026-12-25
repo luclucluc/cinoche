@@ -20,7 +20,7 @@ const LOCAL_MODE = false;
 export const syncMode = () => (LOCAL_MODE && localStorage.getItem(K.mode) !== 'account' ? 'local' : 'account');
 const getKey = () => localStorage.getItem(K.key);
 
-let hooks = null; // { collect, apply, onChange }
+let hooks = null; // { collect, apply, onChange, onDeleted }
 let pushTimer = null;
 let info = { error: null, busy: false };
 
@@ -33,17 +33,19 @@ export function newKey() {
 export const formatKey = (k) => (k || '').match(/.{1,4}/g)?.join('-') || '';
 export const normalizeKey = (k) => String(k || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 export const isValidKey = (k) => new RegExp(`^([${ALPHABET}]{${KEY_LEN}}|[${ALPHABET}]{26})$`).test(k);
+export const isLongKey = (k) => k?.length === 26;
 export const shareLink = () => `${location.origin}${location.pathname}#sync=${getKey()}`;
 
 // ------------------------------------------------------------------ Réseau
 
-async function api(method, body, key = getKey()) {
-  const res = await fetch(`${SYNC.endpoint}/prefs/${key}`, {
+async function api(method, body, key = getKey(), path = '') {
+  const res = await fetch(`${SYNC.endpoint}/prefs/${key}${path}`, {
     method,
     headers: body ? { 'Content-Type': 'application/json' } : undefined,
     body: body ? JSON.stringify(body) : undefined,
   });
   if (res.status === 404) return null;
+  if (res.status === 410) return { gone: true }; // compte supprimé
   if (!res.ok && res.status !== 204) throw new Error(`HTTP ${res.status}`);
   return res.status === 204 ? true : res.json();
 }
@@ -59,10 +61,11 @@ export function syncState() {
  * @param collect   () => préférences (clés sans le préfixe pc.)
  * @param apply     (prefs) => remplace les préférences locales (puis recharge la page)
  * @param onChange  (état) => mise à jour de l'interface
+ * @param onDeleted () => le compte n'existe plus : oublie le profil partagé
  * @param joinKey   clé reçue par un lien « #sync=… », capturée au démarrage
  */
-export async function initSync({ collect, apply, onChange, joinKey }) {
-  hooks = { collect, apply, onChange };
+export async function initSync({ collect, apply, onChange, onDeleted, joinKey }) {
+  hooks = { collect, apply, onChange, onDeleted };
   if (!syncConfigured()) return changed();
   if (joinKey) return join(joinKey);
   if (syncMode() === 'account' && getKey()) {
@@ -73,6 +76,7 @@ export async function initSync({ collect, apply, onChange, joinKey }) {
 
 async function pull({ askOnConflict = false } = {}) {
   const remote = await api('GET');
+  if (remote?.gone) return closed();
   if (!remote) return push(); // rien en ligne pour cette clé : on y envoie ce navigateur
   const localAt = localStorage.getItem(K.at);
   const remoteNewer = !localAt || new Date(remote.updated_at) > new Date(localAt);
@@ -97,7 +101,8 @@ const hasRealPrefs = (prefs) => Object.values(prefs).some((v) => !isEmpty(v));
 async function push() {
   if (syncMode() !== 'account' || !getKey()) return;
   try {
-    const { updated_at } = await api('PUT', { data: hooks.collect() });
+    const { updated_at, gone } = await api('PUT', { data: hooks.collect() });
+    if (gone) return closed();
     localStorage.setItem(K.at, updated_at);
     localStorage.removeItem(K.dirty);
     info.error = null;
@@ -105,6 +110,14 @@ async function push() {
     info.error = 'Échec de l’envoi des préférences (nouvel essai à la prochaine modification).';
     console.warn('sync', err);
   }
+  changed();
+}
+
+// Compte supprimé depuis un autre appareil : ce navigateur garde ses préférences, sans compte
+function closed() {
+  hooks?.onDeleted?.();
+  leave();
+  info.error = 'Ce compte a été supprimé. Vos préférences restent dans ce navigateur.';
   changed();
 }
 
@@ -144,6 +157,31 @@ export async function createAccount() {
   changed();
 }
 
+// Clé courte pour un compte à ancienne clé longue : même compte, mêmes amis ; la clé longue reste valable
+export async function shortenKey() {
+  const long = getKey();
+  if (!isLongKey(long) || info.busy) return;
+  info = { error: null, busy: true };
+  changed();
+  try {
+    await push(); // le compte existe et est à jour
+    const key = (await api('POST', null, long, '/short'))?.key;
+    if (!isValidKey(key)) throw new Error('clé courte absente');
+    // On n'adopte la nouvelle clé qu'une fois sûr qu'elle ouvre bien le compte
+    for (let i = 0; !(await api('GET', null, key)); i++) {
+      if (i === 4) throw new Error('clé courte pas encore active');
+      await new Promise((r) => setTimeout(r, 1000));
+    }
+    localStorage.setItem(K.key, key);
+    info = { error: null, busy: false, shortened: true };
+  } catch (err) {
+    console.warn('sync', err);
+    // à part de « error », qu'un envoi réussi juste après effacerait
+    info = { error: null, busy: false, keyError: 'Impossible de raccourcir la clé pour le moment : la vôtre n’a pas changé. Réessayez plus tard.' };
+  }
+  changed();
+}
+
 // Rejoindre un compte existant (clé saisie ou lien #sync=…)
 export async function join(raw) {
   const key = normalizeKey(raw);
@@ -156,10 +194,10 @@ export async function join(raw) {
   changed();
   try {
     const remote = await api('GET');
-    if (!remote) {
+    if (!remote || remote.gone) {
       localStorage.setItem(K.key, previous || '');
       if (!previous) localStorage.removeItem(K.key);
-      info = { error: 'Aucun compte ne correspond à cette clé.', busy: false };
+      info = { error: remote ? 'Ce compte a été supprimé.' : 'Aucun compte ne correspond à cette clé.', busy: false };
       return changed();
     }
     await pull({ askOnConflict: true });
@@ -188,9 +226,10 @@ export function leave() {
   changed();
 }
 
-// Supprimer le compte en ligne (pour tous les appareils)
+// Supprimer le compte en ligne et le profil partagé (pour tous les appareils)
 export async function deleteAccount() {
   try { await api('DELETE'); } catch { info.error = 'Suppression impossible pour le moment.'; return changed(); }
+  hooks?.onDeleted?.();
   leave();
 }
 
