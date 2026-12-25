@@ -826,10 +826,12 @@ sup { font-size: .7em; line-height: 0; vertical-align: super; }
 .friend summary::after { content: '▾'; font-size: 10px; color: var(--muted); }
 .friend[open] summary::after { transform: rotate(180deg); }
 .friend summary small { margin-left: auto; color: var(--muted); font-size: var(--fs-small); }
-.friend h4 { margin: 8px 0 6px; font-size: var(--fs-small); font-weight: 400; color: var(--muted); }
+.friend-tabs { display: flex; margin: 2px 0 8px; }
+.friend-tabs button { flex: 1; margin-right: 0; }
+.friend-tabs button + button { border-left: 0; }
 .friend-films { list-style: none; margin: 0 0 8px; padding: 0; }
 .friend-films li { display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 10px; padding: 6px 0; align-items: start; }
-.friend-films .seen-poster { width: 36px; height: 48px; }
+.friend-films .seen-poster { width: 36px; height: 48px; border: 0; background-color: var(--hair); } /* gris tant que l'affiche manque */
 .friend-films a { color: inherit; text-decoration: none; }
 .friend-films b { font-weight: 600; }
 .friend-films small { display: block; font-size: var(--fs-small); color: var(--muted); }
@@ -852,7 +854,7 @@ sup { font-size: .7em; line-height: 0; vertical-align: super; }
 .seen-comment { display: block; width: 100%; box-sizing: border-box; margin: 8px 0 2px; padding: 6px 8px; border: 1px solid var(--hair); background: transparent; color: var(--ink); font: var(--fs-text)/1.4 var(--sans); resize: none !important; overflow: hidden; outline: 0; }
 .seen-comment:focus { border-color: var(--line); background: var(--surface); }
 .seen-comment::placeholder { color: var(--muted); }
-.friend-comment { margin: 4px 0 0; font-size: var(--fs-text); line-height: 1.4; font-style: italic; }
+.friend-films .friend-comment { margin: 4px 0 0; font-size: var(--fs-text); line-height: 1.4; font-style: italic; }
 .friends-note { margin: 0; padding: 12px 20px; border-bottom: 1px solid var(--hair); font-size: var(--fs-text); }
 .friends-note.ok { background: var(--active); }
 

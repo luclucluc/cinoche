@@ -3083,6 +3083,7 @@ let invite = FOLLOW_SHARE ? { share: FOLLOW_SHARE } : null; // invitation reçue
 let friendQr = null; // QR code affiché : { link, svg }
 let friendsMsg = '';
 let friendsOk = ''; // message de réussite (invitation acceptée…)
+const friendTab = new Map(); // onglet choisi pour chaque ami : 'fav' (par défaut) ou 'seen'
 const friendOpen = new Set(); // fiches d'amis dépliées (gardées d'un rendu à l'autre)
 
 // Infos des films en favori (gardées même quand le film quitte l'affiche)
@@ -3265,9 +3266,13 @@ function renderFriends() {
     const gone = friendsCache.has(f.share) && !pub;
     const seen = pub ? Object.entries(pub.seen || {}).map(([id, s]) => ({ id, ...s })).sort((a, b) => String(b.at).localeCompare(String(a.at))) : [];
     const favs = pub?.favs || [];
+    const tab = friendTab.get(f.share) || 'fav';
     return `<details class="friend" data-share="${f.share}"${friendOpen.has(f.share) ? ' open' : ''}>
       <summary>${pub?.profile?.name ? `<i class="prof-dot" style="--c:${colorOf(pub.profile)}"></i>` : ''}<b>${esc(pub ? friendLabel(pub) : f.name)}</b><small>${gone ? 'n’est plus partagé' : pub ? `${favs.length} favori${favs.length > 1 ? 's' : ''} · ${seen.length} vu${seen.length > 1 ? 's' : ''}` : 'chargement…'}</small></summary>
-      ${pub ? `<h4>Favoris</h4>${friendFilms(favs, 'fav')}<h4>Films vus</h4>${friendFilms(seen, 'seen')}` : ''}
+      ${pub ? `<div class="seg friend-tabs" role="tablist" aria-label="Films de ${esc(pub.name)}">${[['fav', 'Favoris'], ['seen', 'Vus']].map(([k, label]) =>
+        `<button type="button" role="tab" data-f="tab" data-tab="${k}" aria-selected="${tab === k}"${tab === k ? ' class="on"' : ''}>${label}</button>`).join('')}</div>
+      <div role="tabpanel" data-list="fav"${tab === 'fav' ? '' : ' hidden'}>${friendFilms(favs, 'fav')}</div>
+      <div role="tabpanel" data-list="seen"${tab === 'seen' ? '' : ' hidden'}>${friendFilms(seen, 'seen')}</div>` : ''}
       <div class="btns"><button class="btn" data-f="unfollow">Ne plus suivre</button></div>
     </details>`;
   }).join('');
@@ -3279,6 +3284,13 @@ async function onFriendsClick(e) {
   const b = e.target.closest('[data-f]');
   if (!b) return;
   const act = b.dataset.f;
+  if (act === 'tab') { // Favoris / Vus : sur place, sans redessiner le panneau
+    const box = b.closest('.friend'), tab = b.dataset.tab;
+    friendTab.set(box.dataset.share, tab);
+    for (const t of box.querySelectorAll('[data-tab]')) { t.classList.toggle('on', t === b); t.setAttribute('aria-selected', t === b); }
+    for (const l of box.querySelectorAll('[data-list]')) l.hidden = l.dataset.list !== tab;
+    return;
+  }
   friendsMsg = friendsOk = '';
   const nameInput = $('#friendName');
   const name = nameInput?.value.trim();
