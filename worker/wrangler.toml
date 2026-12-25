@@ -5,6 +5,14 @@ main = "src/index.js"
 compatibility_date = "2026-11-01"
 workers_dev = true
 
+# Notifications des alertes : passages toutes les 10 min de 9 h à 9 h 50 à Paris (7 h UTC l'été, 8 h l'hiver).
+# Clé de signature : secret VAPID_JWK, transmis par worker.yml depuis les secrets GitHub, jamais dans le dépôt.
+[triggers]
+crons = ["*/10 7,8 * * *"]
+
+[vars]
+SITE = "https://luclucluc.github.io/cinoche/"
+
 [[kv_namespaces]]
 binding = "PREFS"
 id = "c3ea83ca2fab454c982ba45de7e6e771"

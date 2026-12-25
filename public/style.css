@@ -1444,6 +1444,14 @@ html { touch-action: manipulation; } /* pas de zoom par double appui */
   .film-row:has(.malert) .who { padding-right: 34px; }
 }
 
+/* Première alerte : proposition des notifications, au-dessus des filtres du bas */
+.push-ask { position: fixed; z-index: 55; left: 50%; bottom: calc(100px + env(safe-area-inset-bottom)); transform: translateX(-50%); box-sizing: border-box; width: min(360px, calc(100% - 20px)); padding: 16px; border-radius: 12px !important; background: #1c1c1c; color: #fff; font: var(--fs-text)/1.4 var(--sans); box-shadow: 0 8px 30px rgba(0, 0, 0, .35); }
+.push-ask p { margin: 0 0 12px; }
+.push-ask div { display: flex; gap: 8px; }
+.push-ask button { flex: 1; height: 38px; border: 1px solid rgba(255, 255, 255, .4); border-radius: 8px !important; background: none; color: #fff; font: inherit; cursor: pointer; }
+.push-ask .yes { background: #fff; color: #000; font-weight: 600; }
+#pushBox:not(:empty) { margin-top: 12px; }
+
 /* Fiche film : « Équipe » sur la ligne d'« Infos », après « Bande-annonce » (à sa place s'il n'y en a pas) */
 .team-toggle {
   position: absolute; z-index: 1; transform: translateY(-100%); left: calc(8px + var(--poster) + 20px); display: flex; align-items: center; gap: 6px;

@@ -67,6 +67,15 @@ jobs:
         env:
           TZ: Europe/Paris
 
+      # Dernière séance de chaque film : lu chaque matin par le Worker pour les notifications des alertes
+      - name: Films à l'affiche
+        run: |
+          node -e '
+            const fs = require("fs"), last = {};
+            for (const [film, , at] of JSON.parse(fs.readFileSync("public/data/programme.json")).showtimes) if (!(last[film] >= at)) last[film] = at;
+            fs.writeFileSync("public/data/playing.json", JSON.stringify(last));
+            console.log(Object.keys(last).length, "films");'
+
       # Version des fichiers dans les liens : le navigateur ne mélange jamais une nouvelle page
       # avec une ancienne feuille de style ou d'anciens scripts (cache de 10 min de GitHub Pages)
       - name: Numéros de version des fichiers

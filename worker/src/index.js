@@ -9,6 +9,11 @@
 //                                                    people: [{ id, name, activities }] }
 //   GET    /cast/<film>                          → { groups: [{ title, people: [{ id, name, role }] }] }  (équipe complète)
 //   GET    /person/<personne>                    → { films: [{ id, title, year, directors: [], poster, role }] }  (filmographie)
+// Notifications des alertes (push.js) :
+//   GET    /push   → { key }  (clé publique ; 404 si les notifications ne sont pas configurées)
+//   PUT    /push   ← { sub, alerts: { id: titre }, known: [id] }  → 204
+//   DELETE /push   ← { endpoint }                                 → 204
+//   Chaque matin à 9 h (wrangler.toml), les films en alerte arrivés à l'affiche sont annoncés.
 // Profils partagés entre amis (facultatif, sur invitation) :
 //   GET    /profile/<clé>  → { share, name, followers }  (404 si pas de profil) ; vide la boîte des nouveaux abonnés
 //   PUT    /profile/<clé>  ← { name, seen, profiles: { "KT": { name, color, favs } }, main } → { share }
@@ -20,6 +25,8 @@
 // La clé est un secret aléatoire de 8 caractères (26 pour les anciennes) ; elle n'est jamais stockée telle quelle :
 // l'entrée KV porte son empreinte SHA-256. Le lien de partage est un autre identifiant aléatoire,
 // qui ne permet ni de retrouver la clé ni de modifier quoi que ce soit.
+
+import { publicKey, subscribe, unsubscribe, notifyAlerts } from './push.js';
 
 const ORIGINS = [/^https:\/\/luclucluc\.github\.io$/, /^http:\/\/localhost(:\d+)?$/, /^http:\/\/127\.0\.0\.1(:\d+)?$/];
 const UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130 Safari/537.36';
@@ -259,6 +266,17 @@ export default {
       return am[1] === 'cast' ? page(`/film/fichefilm-${am[2]}/casting/`, parseCast, h, ctx) : page(`/personne/fichepersonne-${am[2]}/filmographie/`, parsePerson, h, ctx);
     }
 
+    if (url.pathname === '/push') {
+      const key = publicKey(env);
+      if (!key) return json({ error: 'notifications non configurées' }, 404, h);
+      if (request.method === 'GET') return json({ key }, 200, h);
+      if (!['PUT', 'DELETE'].includes(request.method)) return json({ error: 'méthode non autorisée' }, 405, h);
+      const { body, error, status } = await readJson(request);
+      if (error) return json({ error }, status, h);
+      if (request.method === 'DELETE') { await unsubscribe(body?.endpoint, env); return json(null, 204, h); }
+      return (await subscribe(body, env)) ? json(null, 204, h) : json({ error: 'abonnement invalide' }, 400, h);
+    }
+
     const pm = url.pathname.match(/^\/profile\/([A-Za-z0-9]+)$/);
     if (pm) {
       const key = pm[1].toUpperCase();
@@ -298,5 +316,11 @@ export default {
     }
 
     return json({ error: 'méthode non autorisée' }, 405, h);
+  },
+  // Plusieurs passages entre 7 h et 9 h UTC ; seuls ceux de 9 h à Paris (été comme hiver) comptent
+  async scheduled(event, env) {
+    const at = new Date(event.scheduledTime);
+    if (at.toLocaleString('sv-SE', { timeZone: 'Europe/Paris', hour: '2-digit' }).slice(0, 2) !== '09') return;
+    console.log('alertes', JSON.stringify(await notifyAlerts(env, at)));
   },
 };

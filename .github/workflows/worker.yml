@@ -2,6 +2,7 @@ name: Synchronisation (Cloudflare Worker)
 
 # Déploie worker/ (stockage des préférences synchronisées) sur Cloudflare.
 # Secrets requis : CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID
+# Facultatif : VAPID_JWK, clé de signature des notifications (sans elle, elles ne sont pas proposées)
 on:
   push:
     branches: [main]
@@ -27,4 +28,7 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: npx --yes wrangler@4 deploy
+          VAPID_JWK: ${{ secrets.VAPID_JWK }}
+        run: |
+          npx --yes wrangler@4 deploy
+          if [ -n "$VAPID_JWK" ]; then printf '%s' "$VAPID_JWK" | npx --yes wrangler@4 secret put VAPID_JWK; fi
