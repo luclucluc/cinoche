@@ -39,7 +39,9 @@ const fold = (s) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toL
 // Profils (avec un compte) : chacun a sa couleur, ses favoris et ses filtres ; films vus et réglages sont communs.
 // pc.profiles = [{ id: '01', name, color }]. Les clés du profil 01 gardent leur nom d'origine (pc.favMovies…),
 // celles des autres sont préfixées (pc.p02.favMovies…) : rien à convertir pour qui n'a qu'un profil.
-const PER_PROFILE = new Set(['favMovies', 'alerts', 'favs', 'version', 'zone', 'geo', 'radius', 'cinemas', 'cards', 'tab', 'hours', 'langs', 'genres', 'formats']);
+// Réglages d'affichage et masquages, propres à chaque profil (Compte → Affichage et Masquages)
+const SETTINGS = ['textSize', 'showOrder', 'ratings', 'ratingsOrder', 'sortRating', 'alertsOn', 'hiddenControls', 'controlsOrder', 'hiddenPeople', 'hiddenChains'];
+const PER_PROFILE = new Set([...SETTINGS, 'favMovies', 'alerts', 'favs', 'version', 'zone', 'geo', 'radius', 'cinemas', 'cards', 'tab', 'hours', 'langs', 'genres', 'formats']);
 const PROFILE_COLORS = { // assez foncées pour porter du texte blanc
   noir: ['Noir', '#000000'], gris: ['Gris moyen', '#6e6e6e'], rouge: ['Rouge', '#c62828'],
   bleu: ['Bleu', '#1f5fbf'], orange: ['Orange', '#d35400'], vert: ['Vert', '#2e7d32'],
@@ -69,7 +71,19 @@ const ACTIVE_KEY = 'pcsync.profile';
   const l = profiles(), id = localStorage.getItem(ACTIVE_KEY);
   profileId = l.some((p) => p.id === id) ? id : l[0].id;
 }
-// Filtres et favoris enregistrés du profil affiché
+// Ces réglages étaient communs à tous les profils : chacun part de ceux d'alors. Une seule fois, puis chacun a les siens
+const OWN_SETTINGS = 'pc.ownSettings';
+function copySettings(from, to) {
+  for (const k of SETTINGS) {
+    const v = localStorage.getItem(storeKey(k, from));
+    if (v !== null && localStorage.getItem(storeKey(k, to)) === null) localStorage.setItem(storeKey(k, to), v);
+  }
+}
+if (profiles().length > 1 && !localStorage.getItem(OWN_SETTINGS)) {
+  for (const p of profiles()) if (p.id !== '01') copySettings('01', p.id);
+  localStorage.setItem(OWN_SETTINGS, '1');
+}
+// Filtres, favoris et réglages enregistrés du profil affiché
 const SAVED_SETS = ['langs', 'genres', 'formats'];
 function profileState() {
   const many = profiles().length > 1; // un seul profil : ces filtres ne vivent que dans l'adresse
@@ -88,6 +102,7 @@ function profileState() {
     tab: many ? store.get('tab', 'all') : 'all',
     hours: many ? store.get('hours', '0') : '0',
     ...Object.fromEntries(SAVED_SETS.map((k) => [k, new Set(many ? store.get(k, []) : [])])),
+    ...settingsState(),
   };
 }
 // À partir de deux profils, chacun retient aussi sélection, heures, langues, genres et formats
@@ -157,9 +172,22 @@ const sortOptions = () => [
 // Notes affichées (réglable dans Compte) ; toutes par défaut
 // Ordre des notes, réglable dans Compte → Affichage → Notes (le tableau RATINGS est trié sur place)
 const RATINGS_BASE = RATINGS.map((r) => r.key);
+const SETTING_DEFAULTS = { textSize: 'm', showOrder: 'time', ratings: RATINGS_BASE, sortRating: null, alertsOn: true };
+const setting = (k, id = profileId) => store.get(k, SETTING_DEFAULTS[k] ?? (k === 'sortRating' ? null : []), id);
+function settingsState() {
+  return {
+    sortRating: setting('sortRating'), // note du tri par défaut (null : pas de classement par note)
+    alertsOn: setting('alertsOn'), // système d'alerte
+    hiddenPeople: new Set(setting('hiddenPeople')), // acteurs / réalisateurs masqués
+    hiddenChains: new Set(setting('hiddenChains')), // enseignes masquées
+    hiddenControls: new Set(setting('hiddenControls').filter((k) => k !== 'view')), // boutons de la colonne masqués ; Liste / Carte ne se masque plus
+    showRatings: new Set(setting('ratings')), // notes affichées
+    showOrder: setting('showOrder'), // séances d'un film : 'time' (par horaire) ou 'cinema'
+  };
+}
+const ratingRank = (o) => (k) => (o.includes(k) ? o.indexOf(k) : 100 + RATINGS_BASE.indexOf(k));
 function applyRatingsOrder() {
-  const o = store.get('ratingsOrder', []);
-  const rank = (k) => (o.includes(k) ? o.indexOf(k) : 100 + RATINGS_BASE.indexOf(k));
+  const rank = ratingRank(setting('ratingsOrder'));
   RATINGS.sort((a, b) => rank(a.key) - rank(b.key));
 }
 applyRatingsOrder();
@@ -169,23 +197,16 @@ const visibleRatings = () => RATINGS.filter((r) => state.showRatings.has(r.key))
 const defaultSort = () => (state.sortRating && state.showRatings.has(state.sortRating) ? state.sortRating : 'copies');
 
 const state = {
-  ...profileState(), // favoris et filtres du profil affiché
+  ...profileState(), // favoris, filtres et réglages du profil affiché
   view: 'films',
   date: null, // 'YYYY-MM-DD' ou 'week'
   sort: 'copies', // devient defaultSort() juste après
-  sortRating: store.get('sortRating', null), // note du tri par défaut (null : pas de classement par note)
   q: '',
   onlyFavs: false, // bouton « Favoris » : n'afficher que les films en favori
   onlyAlerts: false, // bouton « Alertes » : n'afficher que les films en alerte, à l'affiche ou non
-  alertsOn: store.get('alertsOn', true), // système d'alerte (Compte → Affichage)
   // films déjà vus : fiche conservée (le film peut quitter l'affiche), date, note perso /5
   seen: store.get('seen', {}),
-  hiddenPeople: new Set(store.get('hiddenPeople', [])), // acteurs / réalisateurs masqués
-  hiddenChains: new Set(store.get('hiddenChains', [])), // enseignes masquées
-  hiddenControls: new Set(store.get('hiddenControls', []).filter((k) => k !== 'view')), // boutons de la colonne masqués (Compte → Affichage) ; Liste / Carte ne se masque plus
-  showRatings: new Set(store.get('ratings', RATINGS.map((r) => r.key))), // notes affichées
   open: new Set(),
-  showOrder: store.get('showOrder', 'time'), // séances d'un film : 'time' (par horaire) ou 'cinema'
   selected: null,
 };
 
@@ -211,7 +232,7 @@ async function init() {
   stripHover();
   addEventListener('load', stripHover); // feuilles chargées plus tard (carte)
   localStorage.removeItem('pc.theme'); // ancien réglage clair / sombre
-  applyTextSize(store.get('textSize', 'm'));
+  applyTextSize(setting('textSize'));
   // hauteurs exactes (au dixième de pixel, pas arrondies) : la colonne et les en-têtes s'accrochent pile sous l'en-tête
   const exactH = (e) => (e.borderBoxSize?.[0]?.blockSize ?? e.target.getBoundingClientRect().height) + 'px';
   new ResizeObserver(([e]) => document.documentElement.style.setProperty('--header-h', exactH(e))).observe($('.top'));
@@ -391,8 +412,7 @@ const FILTERS = {
 // Blanches tant qu'aucun choix n'est fait, noires dès qu'un choix est défini ; le menu s'ouvre au-dessus.
 const MCHIPS_BASE = ['zone', 'hours', 'tab', 'cinemas', 'cards', 'genres', 'langs', 'formats', 'version'];
 // Ordre des boutons, réglable dans Compte → Affichage → Boutons affichés (le PDF reste toujours au bout)
-const orderedKeys = (keys) => {
-  const o = store.get('controlsOrder', []);
+const orderedKeys = (keys, o = setting('controlsOrder')) => {
   const rank = (k) => (o.includes(k) ? o.indexOf(k) : 100 + (MCHIPS_BASE.includes(k) ? MCHIPS_BASE.indexOf(k) : 50 + keys.indexOf(k))); // par défaut : l'ordre de la barre
   return [...keys].sort((a, b) => rank(a) - rank(b));
 };
@@ -418,6 +438,8 @@ function mchipLabel(key) {
 function renderMChips() {
   const box = $('#mchips');
   if (!box) return;
+  const order = orderedKeys(MCHIPS_BASE);
+  if (order.join() !== MCHIPS.join()) { MCHIPS = order; box.innerHTML = ''; } // ordre changé, ou autre profil
   if (!box.childElementCount) {
     box.innerHTML =
       // Tout réinitialiser : visible dès qu'un filtre est choisi
@@ -781,6 +803,7 @@ function snapFace() {
   const face = document.createElement('div');
   face.className = 'cube-face';
   face.style.setProperty('--key', colorOf(profileOf(profileId))); // chaque face garde la couleur de son profil pendant la rotation
+  face.dataset.text = el.dataset.text; // et sa taille de texte
   const copy = cloneVisible(el); // garde son id quelques instants : la mise en page de la carte en dépend (la vraie page reste la première trouvée)
   const r = el.getBoundingClientRect();
   // page en plein rebond (au-delà du haut ou du bas) : on la photographie là où elle va se poser, pas de saut ensuite
@@ -1618,7 +1641,11 @@ function bindControls() {
 }
 
 // Taille du texte : s, m (par défaut), l, xl — voir --fs-k dans style.css
-function applyTextSize(v) { document.documentElement.dataset.text = v || 'm'; }
+// Pendant que le doigt tourne le cube, la liste qui se prépare a déjà la taille de son profil ; les barres suivent au lâcher (renderChrome)
+function applyTextSize(v, bars = true) {
+  $('#results').dataset.text = v;
+  if (bars) document.documentElement.dataset.text = v;
+}
 
 // État partageable dans l'URL : #d=week&tab=new&view=cinemas&q=…&g=Drame,Comédie
 const LIST_PARAMS = { g: 'genres', l: 'langs', f: 'formats' };
@@ -1827,6 +1854,7 @@ function setList(joined, films, items) {
 function renderChrome() {
   for (const b of $('#days').children) b.classList.toggle('on', b.dataset.date === state.date);
   placeDayInd();
+  document.documentElement.dataset.text = setting('textSize');
   renderMChips();
   updateFavBtn();
   updateAlertBtn();
@@ -2126,7 +2154,7 @@ async function sendAlerts() {
   const sub = await (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription();
   if (!sub) return localStorage.removeItem(PUSH_KEY); // retiré par le navigateur
   const alerts = {};
-  if (state.alertsOn) for (const p of profiles()) for (const [id, a] of Object.entries(p.id === profileId ? state.alerts : store.get('alerts', {}, p.id))) alerts[id] = a.title;
+  for (const p of profiles()) if (setting('alertsOn', p.id)) for (const [id, a] of Object.entries(p.id === profileId ? state.alerts : store.get('alerts', {}, p.id))) alerts[id] = a.title;
   const known = Object.keys(alerts).filter((id) => playingFilms().has(id));
   const sent = JSON.stringify([sub.endpoint, alerts, known]), last = JSON.parse(localStorage.getItem(PUSH_KEY));
   if (last.sent === sent && Date.now() - last.at < 7 * 864e5) return;
@@ -2156,7 +2184,7 @@ async function askPush() {
 // Compte → Affichage → Alertes
 async function renderPush(note = '') {
   const box = $('#pushBox');
-  if (!state.alertsOn || !await loadPushKey()) { box.innerHTML = ''; return; }
+  if (!scopeIds().some((id) => setting('alertsOn', id)) || !await loadPushKey()) { box.innerHTML = ''; return; }
   const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   if (!canPush) {
     box.innerHTML = `<p class="hint">${ios ? 'Pour recevoir des notifications sur iPhone ou iPad, ajoutez Cinoche à l’écran d’accueil (onglet App), puis ouvrez-le de là. iOS 16.4 ou plus récent.' : 'Ce navigateur ne permet pas les notifications.'}</p>`;
@@ -3144,10 +3172,12 @@ function hidePanel(panel, overlay) {
 
 function openPrefs() {
   closePop();
+  prefScope = 'all';
   renderPrefs();
   showPanel($('#prefs'), $('#prefsOverlay'));
+  paintScope(); // panneau visible : hauteurs réelles
   // les onglets s'accrochent juste sous l'en-tête du volet (hauteur réelle)
-  $('#prefs').style.setProperty('--prefs-head-h', $('#prefs .prefs-head').offsetHeight + 'px');
+  stickPrefs();
   $('#prefsClose').focus({ preventScroll: true });
 }
 function closePrefs() {
@@ -3166,37 +3196,116 @@ function people() {
   return (PEOPLE = [...map.values()].map((e) => ({ ...e, q: fold(e.name) })).sort((a, b) => b.n - a.n));
 }
 
+// Profils que règlent Affichage et Masquages : « Tous » (par défaut) ou un seul
+// Choix segmentés de Compte et Amis : le cadre blanc glisse de l'ancien choix au nouveau.
+// Position relevée avant le clic puis comparée après : marche aussi quand le panneau est redessiné.
+function slideSegs(panel) {
+  const read = () => [...panel.querySelectorAll('.seg')].map((seg) => {
+    const on = seg.querySelector('.on');
+    if (!on?.offsetWidth) return null;
+    const c = getComputedStyle(on, '::before'); // en plein glissement : là où se trouve le cadre
+    return { on, x: on.offsetLeft + (parseFloat(c.left) || 0), w: parseFloat(c.width) || on.offsetWidth };
+  });
+  panel.addEventListener('click', (e) => {
+    if (!e.target.closest('.seg') || reducedMotion()) return;
+    const before = read();
+    requestAnimationFrame(() => {
+      const after = read();
+      if (after.length !== before.length) return;
+      after.forEach((b, i) => {
+        const a = before[i];
+        if (!a || !b || Math.abs(a.x - b.x) < 1) return;
+        b.on.animate([{ left: a.x - b.on.offsetLeft + 'px', width: a.w + 'px' }, { left: '0px', width: b.on.offsetWidth + 'px' }],
+          { duration: 220, easing: 'cubic-bezier(.3, .7, .2, 1)', pseudoElement: '::before' });
+      });
+    });
+  }, true);
+}
+// Onglets et choix du profil accrochés sous l'en-tête : hauteurs exactes, sans arrondi, pour que rien ne bouge au défilement
+function stickPrefs() {
+  const head = $('#prefs .prefs-head').getBoundingClientRect().height, tabs = $('#prefsTabs').getBoundingClientRect().height;
+  if (!head) return; // panneau fermé
+  $('#prefs').style.setProperty('--prefs-head-h', head + 'px');
+  $('#scopeBox').style.top = head + tabs + 'px';
+}
+let prefScope = 'all'; // 'all' ou numéro du profil
+function scopeIds() {
+  const ids = profiles().map((p) => p.id);
+  return prefScope === 'all' ? ids : [ids.includes(prefScope) ? prefScope : profileId];
+}
+function paintScope() {
+  const list = profiles(), box = $('#scopeBox');
+  const tab = $('#prefsTabs .on').dataset.ptab;
+  box.hidden = list.length < 2 || !box.dataset.ppanel.split(' ').includes(tab);
+  const ids = scopeIds(), all = ids.length > 1;
+  if (box.hidden) return;
+  $('#scopePick').innerHTML = `<button type="button" data-scope="all" aria-pressed="${all}"${all ? ' class="on"' : ''}>Tous</button>` + list.map((p) => {
+    const on = !all && ids[0] === p.id;
+    return `<button type="button" data-scope="${p.id}" aria-pressed="${on}"${on ? ' class="on"' : ''}><i class="prof-dot" style="--c:${colorOf(p)}"></i>${esc(p.name)}</button>`;
+  }).join('');
+  const on = $('#scopePick .on'), row = $('#scopePick'); // profil choisi visible dans la bande
+  row.scrollLeft = on.offsetLeft - (row.clientWidth - on.offsetWidth) / 2;
+}
+// Change un réglage pour les profils choisis : fn(valeur actuelle, profil) → nouvelle valeur
+function changeSetting(k, fn) {
+  const ids = scopeIds();
+  for (const id of ids) store.set(k, fn(setting(k, id), id), id);
+  for (const x of Object.keys(faceCache)) delete faceCache[x]; // copies des autres pages : à refaire
+  if (!ids.includes(profileId)) return;
+  filmsCache = null;
+  Object.assign(state, settingsState());
+  applyRatingsOrder();
+  applyTextSize(setting('textSize'));
+}
+const toggled = (x, on) => (l) => (on ? [...new Set([...l, x])] : l.filter((y) => y !== x));
+
 function renderPrefs() {
   renderProfiles();
-  for (const b of $('#textSeg').children) b.classList.toggle('on', b.dataset.text === store.get('textSize', 'm'));
-  for (const b of $('#orderSeg').children) b.classList.toggle('on', b.dataset.order === state.showOrder);
+  paintScope();
+  const ids = scopeIds(), lead = ids.includes(profileId) ? profileId : ids[0]; // lead : donne l'ordre des listes
+  const same = (f) => { const v = f(ids[0]); return ids.every((id) => f(id) === v) ? v : undefined; }; // undefined : les profils diffèrent
+  // Case à cocher : cochée ou non si tous les profils sont d'accord, un tiret sinon
+  const box = (f) => { const v = same(f); return v === undefined ? 'data-mixed' : v ? 'checked' : ''; };
+  const size = same((id) => setting('textSize', id)), order = same((id) => setting('showOrder', id));
+  for (const b of $('#textSeg').children) b.classList.toggle('on', b.dataset.text === size);
+  for (const b of $('#orderSeg').children) b.classList.toggle('on', b.dataset.order === order);
 
-  const names = [...state.hiddenPeople].sort((a, b) => a.localeCompare(b, 'fr'));
-
-  $('#hiddenPeople').innerHTML = names.map((n) => `<li><span>${esc(n)}</span><button data-unhide="${esc(n)}" aria-label="Ne plus masquer ${esc(n)}">✕</button></li>`).join('');
-  const films = Object.values(P.movies).filter(isHiddenMovie).length;
+  const hidden = new Map(); // nom masqué → profils
+  for (const id of ids) for (const n of setting('hiddenPeople', id)) (hidden.get(n) || hidden.set(n, []).get(n)).push(id);
+  const names = [...hidden.keys()].sort((a, b) => a.localeCompare(b, 'fr'));
+  $('#hiddenPeople').innerHTML = names.map((n) => {
+    const some = hidden.get(n).length < ids.length ? ` <small>${esc(hidden.get(n).map((id) => profileOf(id).name).join(', '))}</small>` : '';
+    return `<li><span>${esc(n)}${some}</span><button data-unhide="${esc(n)}" aria-label="Ne plus masquer ${esc(n)}">✕</button></li>`;
+  }).join('');
+  const films = Object.values(P.movies).filter((m) => names.some((n) => m._people.has(fold(n)))).length;
   $('#peopleHint').textContent = names.length ? `${films} film${films > 1 ? 's' : ''} du programme masqué${films > 1 ? 's' : ''}.` : 'Aucun nom masqué.';
 
   const labels = Object.fromEntries(CONTROLS);
   const keys = CONTROLS.map(([k]) => k).filter((k) => k !== 'pdf');
+  const control = (k) => box((id) => !setting('hiddenControls', id).includes(k));
   $('#controlList').innerHTML =
-    orderedKeys(keys).map((k) => `<div class="ctl-row" data-k="${k}"><label class="pop-opt"><input type="checkbox" value="${k}" ${state.hiddenControls.has(k) ? '' : 'checked'} /><span>${esc(labels[k])}</span></label><span class="ctl-drag" aria-label="Déplacer" title="Faire glisser pour changer l’ordre">≡</span></div>`).join('') +
-    `<div class="ctl-row" data-k="pdf"><label class="pop-opt"><input type="checkbox" value="pdf" ${state.hiddenControls.has('pdf') ? '' : 'checked'} /><span>${esc(labels.pdf)}</span></label></div>`;
-  // Classer les films par note : un second bouton à droite de chaque note affichée (une seule à la fois)
-  const sortKey = defaultSort();
-  $('#alertsOn').checked = state.alertsOn;
+    orderedKeys(keys, setting('controlsOrder', lead)).map((k) => `<div class="ctl-row" data-k="${k}"><label class="pop-opt"><input type="checkbox" value="${k}" ${control(k)} /><span>${esc(labels[k])}</span></label><span class="ctl-drag" aria-label="Déplacer" title="Faire glisser pour changer l’ordre">≡</span></div>`).join('') +
+    `<div class="ctl-row" data-k="pdf"><label class="pop-opt"><input type="checkbox" value="pdf" ${control('pdf')} /><span>${esc(labels.pdf)}</span></label></div>`;
+  const check = (el, f) => { const v = same(f); el.checked = !!v; el.indeterminate = v === undefined; };
+  check($('#alertsOn'), (id) => setting('alertsOn', id));
   renderPush();
-  $('#sortRatingOn').checked = sortKey !== 'copies';
+  // Classer les films par note : un second bouton à droite de chaque note affichée (une seule à la fois)
+  const shows = (id, k) => setting('ratings', id).includes(k);
+  const sortOf = (id) => (shows(id, setting('sortRating', id)) ? setting('sortRating', id) : 'copies');
+  const sortKey = same(sortOf);
+  check($('#sortRatingOn'), (id) => sortOf(id) !== 'copies');
   const pick = (r) =>
-    sortKey === 'copies' ? '' : `<label class="pop-opt sort-pick" title="Classer les films par cette note"><input type="radio" name="sortRating" value="${r.key}" aria-label="Classer les films par ${esc(r.title)}" ${sortKey === r.key ? 'checked' : ''} ${state.showRatings.has(r.key) ? '' : 'disabled'} /></label>`;
+    sortKey === 'copies' ? '' : `<label class="pop-opt sort-pick" title="Classer les films par cette note"><input type="radio" name="sortRating" value="${r.key}" aria-label="Classer les films par ${esc(r.title)}" ${sortKey === r.key ? 'checked' : ''} ${ids.some((id) => shows(id, r.key)) ? '' : 'disabled'} /></label>`;
   $('#sortRatingHead').hidden = sortKey === 'copies'; // titre de la colonne des boutons ronds, sur la ligne de la case
-  $('#ratingList').innerHTML = RATINGS.map(
-    (r) => `<div class="ctl-row" data-k="${r.key}"><label class="pop-opt"><input type="checkbox" value="${r.key}" ${state.showRatings.has(r.key) ? 'checked' : ''} /><i class="rating-logo" data-k="${r.key}" aria-hidden="true">${LOGOS[r.key] || ''}</i><span>${esc(r.title.replace(/^Note /, '').replace(/^./, (c) => c.toUpperCase()))}</span></label>${pick(r)}<span class="ctl-drag" aria-label="Déplacer" title="Faire glisser pour changer l’ordre">≡</span></div>`
+  const rank = ratingRank(setting('ratingsOrder', lead));
+  $('#ratingList').innerHTML = [...RATINGS].sort((a, b) => rank(a.key) - rank(b.key)).map(
+    (r) => `<div class="ctl-row" data-k="${r.key}"><label class="pop-opt"><input type="checkbox" value="${r.key}" ${box((id) => shows(id, r.key))} /><i class="rating-logo" data-k="${r.key}" aria-hidden="true">${LOGOS[r.key] || ''}</i><span>${esc(r.title.replace(/^Note /, '').replace(/^./, (c) => c.toUpperCase()))}</span></label>${pick(r)}<span class="ctl-drag" aria-label="Déplacer" title="Faire glisser pour changer l’ordre">≡</span></div>`
   ).join('');
   const count = (id) => Object.values(P.theaters).filter((t) => t.chain === id).length;
   $('#chainList').innerHTML = CHAINS.map(
-    (c) => `<label class="pop-opt"><input type="checkbox" value="${c.id}" ${state.hiddenChains.has(c.id) ? 'checked' : ''} /><span>${esc(c.label)}</span><small>${count(c.id)} salles</small></label>`
+    (c) => `<label class="pop-opt"><input type="checkbox" value="${c.id}" ${box((id) => setting('hiddenChains', id).includes(c.id))} /><span>${esc(c.label)}</span><small>${count(c.id)} salles</small></label>`
   ).join('');
+  for (const el of $('#prefs').querySelectorAll('[data-mixed]')) el.indeterminate = true;
 }
 
 // ------------------------------------------------------------------ Profils
@@ -3210,7 +3319,11 @@ function loadProfile(id) {
   visits.set(profileId, { date: state.date, sort: state.sort, onlyFavs: state.onlyFavs, onlyAlerts: state.onlyAlerts, open: state.open });
   profileId = id;
   localStorage.setItem(ACTIVE_KEY, id);
-  Object.assign(state, profileState(), { sort: defaultSort(), date: 'week', onlyFavs: false, onlyAlerts: false, open: new Set(), selected: null }, visits.get(id));
+  Object.assign(state, profileState(), { date: 'week', onlyFavs: false, onlyAlerts: false, open: new Set(), selected: null });
+  applyRatingsOrder();
+  applyTextSize(setting('textSize'), !holdChrome);
+  state.sort = defaultSort(); // une fois ses réglages chargés
+  Object.assign(state, visits.get(id));
   dropGoneCinemas();
   for (const k of state.hiddenControls) if (FILTERS[k] && isActive(k)) resetControl(k); // pas de filtre actif invisible
 }
@@ -3232,8 +3345,8 @@ function paintProfile() {
 const canAddProfile = () => hasAccount() && profiles().length < MAX_PROFILES && store.get('profileSeq', 1) < 99;
 function profilesHtml() {
   const list = profiles();
-  if (!hasAccount() && list.length < 2) return '<p class="hint">Avec un compte synchronisé, vous pouvez créer plusieurs profils, chacun avec sa couleur, ses favoris et ses filtres. Créez d’abord un compte ci-dessus.</p>';
-  return `<p class="hint">Chaque profil a sa page, avec sa couleur, ses favoris et ses filtres. Les films vus sont communs à tous.${list.length > 1 ? '<span class="touch-only"> Glissez sur le côté pour passer de l’un à l’autre.</span>' : ''}</p>
+  if (!hasAccount() && list.length < 2) return '<p class="hint">Avec un compte synchronisé, vous pouvez créer plusieurs profils, chacun avec sa couleur, ses favoris, ses filtres et ses réglages. Créez d’abord un compte ci-dessus.</p>';
+  return `<p class="hint">Chaque profil a sa page, avec sa couleur, ses favoris, ses filtres et ses réglages. Les films vus sont communs à tous.${list.length > 1 ? '<span class="touch-only"> Glissez sur le côté pour passer de l’un à l’autre.</span>' : ''}</p>
     <ul class="prof-list">${list.map((p) => `<li class="prof-row" data-id="${p.id}">
       <input value="${esc(p.name)}" maxlength="20" aria-label="Nom du profil" autocomplete="off" />
       <div class="prof-colors" role="group" aria-label="Couleur">${Object.entries(PROFILE_COLORS).map(([k, [label, c]]) => `<button type="button" data-color="${k}" style="--c:${c}" title="${label}" aria-label="${label}" aria-pressed="${p.color === k}"${p.color === k ? ' class="on"' : ''}></button>`).join('')}</div>
@@ -3270,10 +3383,12 @@ function bindProfiles() {
       // numéro jamais réutilisé : il désigne aussi les 2 caractères du lien d'ami (pc.profile.codes)
       const n = Math.max(store.get('profileSeq', 1), ...list.map((p) => +p.id)) + 1;
       store.set('profileSeq', n);
+      copySettings(profileId, String(n).padStart(2, '0')); // part des réglages du profil affiché
+      localStorage.setItem(OWN_SETTINGS, '1');
       saveProfiles([...list, { id: String(n).padStart(2, '0'), name: `Profil ${n}`, color: Object.keys(PROFILE_COLORS).find((c) => !used.has(c)) || 'noir' }]);
     } else if (act === 'del') {
       const id = row.dataset.id;
-      if (!confirm(`Supprimer le profil « ${profileOf(id).name} », ses favoris et ses filtres ?\nLes films vus sont conservés.`)) return;
+      if (!confirm(`Supprimer le profil « ${profileOf(id).name} », ses favoris, ses filtres et ses réglages ?\nLes films vus sont conservés.`)) return;
       const rest = profiles().filter((p) => p.id !== id);
       if (id === profileId) loadProfile(rest[0].id);
       visits.delete(id);
@@ -3284,13 +3399,6 @@ function bindProfiles() {
     render();
     if (act === 'add') box.querySelector('.prof-row:last-child input').select();
   });
-}
-
-function savePrefsAndRender() {
-  store.set('hiddenPeople', [...state.hiddenPeople]);
-  store.set('hiddenChains', [...state.hiddenChains]);
-  renderPrefs();
-  render();
 }
 
 function exportPrefs() {
@@ -3377,7 +3485,7 @@ function favEntries(profile) {
 }
 
 // Films en alerte du profil, le dernier ajouté en premier (rien si les alertes sont désactivées)
-const alertEntries = (profile) => (state.alertsOn ? Object.entries(store.get('alerts', {}, profile)) : [])
+const alertEntries = (profile) => (setting('alertsOn', profile) ? Object.entries(store.get('alerts', {}, profile)) : [])
   .map(([id, a]) => ({ id, title: a.title, year: a.year || null, directors: a.directors || [], poster: a.poster || null, at: a.at }))
   .sort((a, b) => String(b.at).localeCompare(String(a.at)));
 
@@ -3482,7 +3590,7 @@ function renderFriends() {
   const askName = (id) => `<label class="friend-name">Votre pseudo<input id="${id}" maxlength="40" placeholder="Ex. Camille" autocomplete="nickname" /></label>`;
   const many = profiles().length > 1;
   const pick = pickedProfile();
-  const picker = !many ? '' : `<p class="hint">Profil à partager :</p><div class="share-pick" role="group" aria-label="Profil à partager">${profiles().map((p) =>
+  const picker = !many ? '' : `<p class="hint">Profil à partager :</p><div class="seg share-pick" role="group" aria-label="Profil à partager">${profiles().map((p) =>
     `<button type="button" data-f="pick" data-id="${p.id}" aria-pressed="${p.id === pick.id}"${p.id === pick.id ? ' class="on"' : ''}><i class="prof-dot" style="--c:${colorOf(p)}"></i>${esc(p.name)}</button>`).join('')}</div>`;
   // QR code du lien, à faire scanner par un ami à côté de soi ; il reste affiché si le panneau se redessine
   const link = prof?.share ? followLink(shareOf(prof, pick.id)) : null;
@@ -3551,8 +3659,8 @@ function renderFriends() {
       <summary>${pub?.profile?.name ? `<i class="prof-dot" style="--c:${colorOf(pub.profile)}"></i>` : ''}<b>${esc(pub ? friendLabel(pub) : f.name)}</b><small>${gone ? 'n’est plus partagé' : pub ? `${favs.length} favori${favs.length > 1 ? 's' : ''} · ${seen.length} vu${seen.length > 1 ? 's' : ''}` : 'chargement…'}</small>
         <span class="friend-more"><button type="button" class="friend-dots" data-f="more" aria-label="Actions pour ${esc(pub?.name || f.name)}" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="1.7" /><circle cx="12" cy="12" r="1.7" /><circle cx="12" cy="19" r="1.7" /></svg></button>
         <span class="friend-menu" role="menu" hidden><button type="button" role="menuitem" data-f="unfollow">Ne plus suivre</button></span></span></summary>
-      ${pub ? `<div class="seg friend-tabs" role="tablist" aria-label="Films de ${esc(pub.name)}">${[['fav', 'Favoris'], ['seen', 'Vus'], ['alert', 'Alertes']].map(([k, label]) =>
-        `<button type="button" role="tab" data-f="tab" data-tab="${k}" aria-selected="${tab === k}"${tab === k ? ' class="on"' : ''}>${label}</button>`).join('')}</div>
+      ${pub ? `<div class="friend-tabs"><div class="seg" role="tablist" aria-label="Films de ${esc(pub.name)}">${[['fav', 'Favoris'], ['seen', 'Vus'], ['alert', 'Alertes']].map(([k, label]) =>
+        `<button type="button" role="tab" data-f="tab" data-tab="${k}" aria-selected="${tab === k}"${tab === k ? ' class="on"' : ''}>${label}</button>`).join('')}</div></div>
       <div role="tabpanel" data-list="fav"${tab === 'fav' ? '' : ' hidden'}>${friendFilms(favs, 'fav')}</div>
       <div role="tabpanel" data-list="seen"${tab === 'seen' ? '' : ' hidden'}>${friendFilms(seen, 'seen')}</div>
       <div role="tabpanel" data-list="alert"${tab === 'alert' ? '' : ' hidden'}>${friendFilms(pub.alerts || [], 'alert')}</div>` : ''}
@@ -3800,7 +3908,8 @@ function setPrefsTab(name) {
     b.classList.toggle('on', on);
     b.setAttribute('aria-selected', on);
   }
-  for (const el of document.querySelectorAll('#prefs [data-ppanel]')) el.hidden = el.dataset.ppanel !== name;
+  for (const el of document.querySelectorAll('#prefs [data-ppanel]')) el.hidden = !el.dataset.ppanel.split(' ').includes(name);
+  paintScope();
   $('#prefs').scrollTop = 0;
 }
 
@@ -3819,19 +3928,27 @@ function bindPrefs() {
   document.addEventListener('click', (e) => { if (e.target.closest('[data-open-prefs]')) openPrefs(); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#prefs').hidden) closePrefs(); });
 
+  $('#scopePick').onclick = (e) => {
+    const b = e.target.closest('[data-scope]');
+    if (b) { prefScope = b.dataset.scope; renderPrefs(); }
+  };
+  const update = () => { renderPrefs(); render(); };
+  slideSegs($('#prefs'));
+  slideSegs($('#friendsPanel'));
+  const stick = new ResizeObserver(stickPrefs); // la taille du texte change ces hauteurs
+  stick.observe($('#prefs .prefs-head'), { box: 'border-box' });
+  stick.observe($('#prefsTabs'), { box: 'border-box' });
   $('#textSeg').onclick = (e) => {
     const b = e.target.closest('[data-text]');
     if (!b) return;
-    store.set('textSize', b.dataset.text);
-    applyTextSize(b.dataset.text);
+    changeSetting('textSize', () => b.dataset.text);
     renderPrefs();
     for (const li of $('#list').querySelectorAll('.item.open')) fillDetail(li); // colonnes des infos recalculées
   };
   $('#orderSeg').onclick = (e) => {
     const b = e.target.closest('[data-order]');
     if (!b) return;
-    state.showOrder = b.dataset.order;
-    store.set('showOrder', state.showOrder);
+    changeSetting('showOrder', () => b.dataset.order);
     renderPrefs();
     for (const li of $('#list').querySelectorAll('.item.open')) fillDetail(li);
   };
@@ -3847,16 +3964,17 @@ function bindPrefs() {
     list.hidden = !results.length;
   };
   const add = (name) => {
-    state.hiddenPeople.add(name);
+    changeSetting('hiddenPeople', toggled(name, true));
     input.value = '';
     results = [];
     show();
-    savePrefsAndRender();
+    update();
     input.focus();
   };
   input.addEventListener('input', () => {
     const q = fold(input.value.trim());
-    const hidden = new Set([...state.hiddenPeople].map(fold));
+    const lists = scopeIds().map((id) => setting('hiddenPeople', id));
+    const hidden = new Set(lists[0].filter((n) => lists.every((l) => l.includes(n))).map(fold)); // déjà masqués dans tous les profils choisis
     results = q.length < 2 ? [] : people().filter((p) => p.q.includes(q) && !hidden.has(p.q)).slice(0, 8);
     // Nom absent du programme : on peut quand même le masquer (films à venir)
     const typed = input.value.trim().replace(/\s+/g, ' ');
@@ -3899,7 +4017,7 @@ function bindPrefs() {
   input.addEventListener('blur', () => setTimeout(() => { list.hidden = true; }, 100));
   $('#hiddenPeople').onclick = (e) => {
     const b = e.target.closest('[data-unhide]');
-    if (b) { state.hiddenPeople.delete(b.dataset.unhide); savePrefsAndRender(); }
+    if (b) { changeSetting('hiddenPeople', toggled(b.dataset.unhide, false)); update(); }
   };
 
   // Boutons affichés dans la colonne de filtres
@@ -3932,65 +4050,57 @@ function bindPrefs() {
     addEventListener('pointerup', up);
     addEventListener('pointercancel', up);
   });
-  sortable($('#controlList'), (order) => {
-    store.set('controlsOrder', order);
-    MCHIPS = orderedKeys(MCHIPS_BASE);
-    $('#mchips').innerHTML = ''; // la barre des filtres se reconstruit dans le nouvel ordre
-    render();
-  });
-  sortable($('#ratingList'), (order) => {
-    store.set('ratingsOrder', order);
-    applyRatingsOrder();
-    store.set('ratings', RATINGS.map((r) => r.key).filter((k) => state.showRatings.has(k)));
-    render(); // notes de la liste des films, en-tête de tri et fiches dans le nouvel ordre
-  });
+  sortable($('#controlList'), (order) => { changeSetting('controlsOrder', () => order); render(); });
+  sortable($('#ratingList'), (order) => { changeSetting('ratingsOrder', () => order); render(); }); // liste, en-tête de tri et fiches dans le nouvel ordre
   $('#controlList').onchange = (e) => {
-    const k = e.target.value;
-    if (e.target.checked) state.hiddenControls.delete(k);
-    else {
-      state.hiddenControls.add(k);
+    const k = e.target.value, on = e.target.checked;
+    changeSetting('hiddenControls', toggled(k, !on));
+    if (!on && scopeIds().includes(profileId)) { // pas de filtre actif invisible (autres profils : à leur ouverture)
       if (popKey === k) closePop();
       resetControl(k);
     }
-    store.set('hiddenControls', [...state.hiddenControls]);
     render();
   };
 
+  // Le tri d'un profil déjà visité suit son nouveau réglage
+  const resetSort = (ids) => {
+    for (const id of ids) { if (id === profileId) state.sort = defaultSort(); else delete visits.get(id)?.sort; }
+  };
   // Notes affichées
   $('#ratingList').onchange = (e) => {
-    if (e.target.name === 'sortRating') return setSortRating(e.target.value); // second bouton : note du classement
-    e.target.checked ? state.showRatings.add(e.target.value) : state.showRatings.delete(e.target.value);
-    store.set('ratings', RATINGS.map((r) => r.key).filter((k) => state.showRatings.has(k)));
-    if (e.target.value === state.sortRating) state.sort = defaultSort(); // la note du classement réaffichée (ou masquée)
-    renderPrefs();
-    render();
+    const k = e.target.value;
+    if (e.target.name === 'sortRating') return setSortRating(() => k); // second bouton : note du classement
+    changeSetting('ratings', toggled(k, e.target.checked));
+    resetSort(scopeIds().filter((id) => setting('sortRating', id) === k)); // la note du classement réaffichée (ou masquée)
+    update();
   };
 
   // Classer les films par note (tri par défaut, gardé d'une visite à l'autre)
-  const setSortRating = (k) => {
-    state.sortRating = k;
-    store.set('sortRating', k);
-    state.sort = defaultSort();
-    renderPrefs();
-    render();
+  const setSortRating = (fn) => {
+    changeSetting('sortRating', fn);
+    resetSort(scopeIds());
+    update();
   };
   $('#alertsOn').onchange = (e) => {
-    state.alertsOn = e.target.checked;
-    store.set('alertsOn', state.alertsOn);
+    const on = e.target.checked;
+    changeSetting('alertsOn', () => on);
     alertsChanged();
-    renderPush();
-    for (const k of Object.keys(faceCache)) delete faceCache[k];
-    render();
+    update();
   };
   $('#sortRatingOn').onchange = (e) => {
-    const cur = RATINGS.find((r) => r.key === state.sort && state.showRatings.has(r.key)); // tri par note déjà choisi : on le garde
-    setSortRating(e.target.checked ? (cur || visibleRatings()[0])?.key || null : null);
+    const on = e.target.checked, sort = state.sort;
+    setSortRating((_, id) => {
+      if (!on) return null;
+      const shown = setting('ratings', id), rank = ratingRank(setting('ratingsOrder', id));
+      if (id === profileId && shown.includes(sort)) return sort; // tri par note déjà choisi : on le garde
+      return [...shown].sort((a, b) => rank(a) - rank(b))[0] || null;
+    });
   };
 
   // Enseignes masquées
   $('#chainList').onchange = (e) => {
-    e.target.checked ? state.hiddenChains.add(e.target.value) : state.hiddenChains.delete(e.target.value);
-    savePrefsAndRender();
+    changeSetting('hiddenChains', toggled(e.target.value, e.target.checked));
+    update();
   };
 
   // Export / import
