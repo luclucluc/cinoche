@@ -54,7 +54,7 @@ Avec un compte, **Compte → onglet Compte → Profils** permet de créer jusqu'
 - Propres à chaque profil : favoris (films et cinémas) et filtres. Communs : films vus, masquages, réglages d'affichage.
 - Sur mobile, on glisse sur le côté d'un profil à l'autre, puis à la carte, en boucle ; sur ordinateur, onglets en haut de la colonne des filtres.
 - Stockage : `pc.profiles`, et des clés préfixées (`pc.p02.favMovies`…) pour les profils autres que le 01. Le profil affiché est propre à chaque appareil (`pcsync.profile`).
-- Dans la liste, des gélules sous le signet (5 premières lettres du nom) signalent les amis qui ont aussi le film en favori.
+- Dans la liste, des gélules sous le signet (6 premières lettres du nom) signalent les amis qui ont aussi le film en favori.
 - Amis : on choisit le profil à partager. Le lien, à envoyer ou à faire scanner en QR code, est le code de partage du compte (8 caractères, 16 pour les anciens) suivi de 2 caractères (chiffres ou lettres) tirés au hasard pour le profil ; un lien sans eux désigne le profil 01. Seuls les profils partagés sont publiés, mais 2 caractères ne font que 961 combinaisons : une personne qui a un lien pourrait retrouver un autre profil **partagé** en les essayant toutes.
 
 Stockage : un **Cloudflare Worker + KV** ([worker/](worker/)), qui garde un document JSON par clé. La clé n'est jamais stockée en clair : l'entrée porte son empreinte SHA-256. Le worker n'accepte que les requêtes du site.

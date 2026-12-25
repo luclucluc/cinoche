@@ -821,20 +821,25 @@ sup { font-size: .7em; line-height: 0; vertical-align: super; }
 .friend-link { margin-bottom: 10px; color: var(--muted); }
 .friend { border-top: 1px solid var(--hair); }
 .friend:first-of-type { border-top: 0; }
-.friend summary { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 10px 0; cursor: pointer; list-style: none; }
+/* Le nom puis les onglets restent collés sous l'en-tête du volet pendant le défilement des films */
+#friendsPanel { --head-h: var(--header-h, 39px); --friend-h: calc(var(--fs-title) * 1.2 + 20px); }
+#friendsPanel .prefs-head { z-index: 3; }
+.friend summary { position: sticky; top: calc(var(--head-h) - 1px); z-index: 2; box-sizing: border-box; height: var(--friend-h); background: var(--bg); display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 10px 0; cursor: pointer; list-style: none; }
+.friend summary b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 var(--fs-title)/1.2 var(--sans); letter-spacing: -0.01em; } /* comme un titre de film */
 .friend summary::-webkit-details-marker { display: none; }
 .friend summary::after { content: '▾'; font-size: 10px; color: var(--muted); }
 .friend[open] summary::after { transform: rotate(180deg); }
-.friend summary small { margin-left: auto; color: var(--muted); font-size: var(--fs-small); }
-.friend-tabs { display: flex; margin: 2px 0 8px; }
+.friend summary small { flex: none; margin-left: auto; color: var(--muted); font-size: var(--fs-small); }
+.friend-tabs { position: sticky; top: calc(var(--head-h) + var(--friend-h) - 2px); z-index: 1; display: flex; padding: 2px 0 8px; background: var(--bg); }
 .friend-tabs button { flex: 1; margin-right: 0; }
 .friend-tabs button + button { border-left: 0; }
 .friend-films { list-style: none; margin: 0 0 8px; padding: 0; }
-.friend-films li { display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 10px; padding: 6px 0; align-items: start; }
+.friend-films li { display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 10px; padding: 10px 0; align-items: start; }
+.friend-films li + li { border-top: 1px solid var(--hair); }
 .friend-films .seen-poster { width: 36px; height: 48px; border: 0; background-color: var(--hair); } /* gris tant que l'affiche manque */
 .friend-films a { color: inherit; text-decoration: none; }
-.friend-films b { font-weight: 600; }
-.friend-films small { display: block; font-size: var(--fs-small); color: var(--muted); }
+.friend-films b { font-weight: 600; font-size: calc(16px * var(--fs-k)); line-height: 1.2; }
+.friend-films small { display: block; margin-top: 2px; font-size: var(--fs-text); line-height: 1.3; color: var(--muted); }
 .friend-films .friend-stars { color: var(--ink); letter-spacing: .05em; }
 .friend-empty { margin: 0 0 8px; }
 .friend .btns { margin: 4px 0 12px; }
@@ -1255,6 +1260,7 @@ html { touch-action: manipulation; } /* pas de zoom par double appui */
 /* Mobile : panneaux Compte, Vus, Amis avec la même marge latérale que le reste du site (10 px, comme la liste des films) */
 @media (max-width: 860px) {
   #prefs, #seenPanel, #friendsPanel { --side-pad: 10px; }
+  #friendsPanel { --head-h: var(--subhead-h); }
   #prefs .prefs-head, #seenPanel .prefs-head, #friendsPanel .prefs-head { padding-left: var(--side-pad); }
   #prefs section, #friendsPanel section { padding-left: var(--side-pad); padding-right: var(--side-pad); }
   #seenPanel .seen-item, #seenPanel .seen-empty, #friendsPanel .friends-note { padding-left: var(--side-pad); padding-right: var(--side-pad); }
@@ -1421,10 +1427,10 @@ html { touch-action: manipulation; } /* pas de zoom par double appui */
 .fav-col { position: relative; flex: none; display: inline-flex; justify-content: flex-end; }
 .pals { position: absolute; z-index: 1; top: 100%; right: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; width: max-content; max-height: 36px; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; }
 .pals::-webkit-scrollbar { display: none; }
-.pals i { flex: none; box-sizing: border-box; max-width: 44px; height: 15px; padding: 0 4px; border-radius: 999px !important; background: var(--hair); color: var(--ink); font: 600 9px/15px var(--sans); text-align: center; white-space: nowrap; overflow: hidden; }
+.pals i { flex: none; box-sizing: border-box; max-width: 50px; height: 15px; padding: 0 4px; border-radius: 999px !important; background: var(--hair); color: var(--ink); font: 600 9px/15px var(--sans); text-align: center; white-space: nowrap; overflow: hidden; }
 @media (max-width: 860px) {
   .pals { max-height: 62px; } /* du signet au bas de l'affiche : trois gélules et le haut de la suivante */
-  .fav-col:has(.pals) { min-width: 44px; }
-  .film-row:has(.pals) .who { padding-right: 50px; }
-  #results .film-row:has(.pals) .cells { margin-right: 50px; padding-right: 0; } /* les notes s'arrêtent avant les gélules */
+  .fav-col:has(.pals) { min-width: 50px; }
+  .film-row:has(.pals) .who { padding-right: 56px; }
+  #results .film-row:has(.pals) .cells { margin-right: 56px; padding-right: 0; } /* les notes s'arrêtent avant les gélules */
 }
