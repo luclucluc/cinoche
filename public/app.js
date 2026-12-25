@@ -446,8 +446,6 @@ function placeDays() {
   const days = $('#days');
   if (MOBILE.matches) { if (days.parentElement !== $('#mbar')) $('#mbar').append(days); }
   else if (days.parentElement !== $('.top')) $('.top').append(days);
-  const tabs = $('#ptabs'); // onglets des profils : en-tête sur mobile, colonne des filtres sur ordinateur
-  if (MOBILE.matches) $('.top').append(tabs); else $('.side-head').after(tabs);
 }
 
 const isActive = (key) => {
@@ -777,6 +775,7 @@ function snapFace() {
   const el = $('#results');
   const face = document.createElement('div');
   face.className = 'cube-face';
+  face.style.setProperty('--key', colorOf(profileOf(profileId))); // chaque face garde la couleur de son profil pendant la rotation
   const copy = cloneVisible(el); // garde son id quelques instants : la mise en page de la carte en dépend (la vraie page reste la première trouvée)
   const r = el.getBoundingClientRect();
   // page en plein rebond (au-delà du haut ou du bas) : on la photographie là où elle va se poser, pas de saut ensuite
@@ -1167,7 +1166,12 @@ function bindControls() {
         g.dir = Math.sign(dx);
         g.x = t.clientX - g.dir; // le cube part d'ici : pas de saut des premiers pixels
         g.turn = beginTurn(neighbour(g.dir), g.dir);
-        if (!g.turn) { g = null; detach(); return; }
+        if (!g.turn) { // animations réduites : on change de page sans le cube
+          const to = neighbour(g.dir);
+          g = null; detach();
+          if (!turning) showPage(to);
+          return;
+        }
       }
       if (e.cancelable) e.preventDefault();
       g.turn.set(Math.max(0, (t.clientX - g.x) * g.dir) / (innerWidth * 0.85)); // revenir en arrière ramène le cube
@@ -1252,8 +1256,7 @@ function bindControls() {
     if (!b) return;
     e.stopPropagation();
     closePop();
-    if (b.hasAttribute('data-tomap')) return turnTo({ view: 'map', profile: profileId });
-    turnTo({ view: MOBILE.matches ? 'films' : state.view, profile: b.dataset.p }); // ordinateur : on reste en liste ou en carte
+    turnTo({ view: state.view, profile: b.dataset.p }); // on reste en liste ou en carte
   };
   placeDays();
   MOBILE.addEventListener('change', () => { closePop(); placeDays(); });
@@ -1480,12 +1483,13 @@ function bindControls() {
   // Au toucher, le champ garde le focus : la recherche déployée ne se replie pas avant l'effacement
   $('#qClear').addEventListener('pointerdown', (e) => e.preventDefault());
   $('#qClear').onclick = () => { $('#q').value = ''; $('#qClear').hidden = true; state.q = ''; render(); $('#q').focus(); };
-  // Mobile : la croix referme la recherche et l'efface (au toucher, avant que le champ ne perde le focus)
-  $('#searchClose').addEventListener('pointerdown', (e) => {
-    e.preventDefault();
-    if ($('#q').value) { $('#q').value = ''; $('#qClear').hidden = true; state.q = ''; render(); } // fermer = abandonner la recherche
+  // Mobile : la croix referme la recherche et l'efface. Au relâchement seulement : refermée dès l'appui, elle laisserait
+  // sa place au bouton Compte, qui recevrait le toucher
+  $('#searchClose').addEventListener('pointerdown', (e) => e.preventDefault());
+  $('#searchClose').onclick = () => {
+    if ($('#q').value) { $('#q').value = ''; $('#qClear').hidden = true; state.q = ''; render(); }
     $('#q').blur();
-  });
+  };
   $('#q').addEventListener('input', (e) => {
     $('#qClear').hidden = !e.target.value;
     clearTimeout(t);
@@ -1969,6 +1973,56 @@ function ratingCells(m) {
   }).join('')}</span>`;
 }
 
+// Amis qui ont aussi ce film en favori : petites gélules sous le signet (3 premières lettres du nom).
+// Leurs listes sont gardées sur cet appareil (jamais synchronisées) pour s'afficher dès l'ouverture, puis rafraîchies.
+const PALS_KEY = 'pcsync.friendFavs'; // { lien: { name, favs: [id] } }
+let palsByFilm = new Map(); // id du film → noms
+function readPals() {
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem(PALS_KEY)) || {}; } catch { /* illisible : on repart de zéro */ }
+  return saved;
+}
+function indexPals(saved) {
+  palsByFilm = new Map();
+  const people = new Map(); // un ami suivi par deux de ses profils ne compte qu'une fois
+  for (const { share } of store.get('following', [])) {
+    const f = saved[share];
+    if (!f) continue;
+    const who = share.slice(0, share.length >= 16 ? 16 : 8);
+    const got = people.get(who) || people.set(who, new Set()).get(who);
+    for (const id of f.favs) {
+      if (got.has(id)) continue;
+      got.add(id);
+      (palsByFilm.get(id) || palsByFilm.set(id, []).get(id)).push(f.name);
+    }
+  }
+}
+indexPals(readPals());
+function palsHtml(id) {
+  const names = palsByFilm.get(String(id));
+  if (!names) return '';
+  const label = `Aussi en favori : ${names.join(', ')}`;
+  return `<span class="pals" role="img" title="${esc(label)}" aria-label="${esc(label)}">${names.map((n) => `<i>${esc([...n.trim()].slice(0, 3).join(''))}</i>`).join('')}</span>`;
+}
+// Après un chargement des amis : met à jour les gélules sur place (ni la liste ni le défilement ne bougent)
+function refreshPals() {
+  const old = readPals(), saved = {};
+  for (const { share } of store.get('following', [])) {
+    const pub = friendsCache.get(share);
+    if (pub) saved[share] = { name: pub.name, favs: (pub.favs || []).map((f) => String(f.id)) };
+    else if (!friendsCache.has(share) && old[share]) saved[share] = old[share]; // hors ligne : dernière version connue
+  }
+  if (JSON.stringify(saved) === JSON.stringify(old)) return;
+  localStorage.setItem(PALS_KEY, JSON.stringify(saved));
+  indexPals(saved);
+  filmsCache = null; // listes et copies mises de côté : à refaire
+  for (const k of Object.keys(faceCache)) delete faceCache[k];
+  for (const col of document.querySelectorAll('#list .fav-col')) {
+    col.querySelector('.pals')?.remove();
+    col.insertAdjacentHTML('beforeend', palsHtml(col.querySelector('.mfav').dataset.id));
+  }
+}
+
 // Signet : contour → rempli (favori) → coche (vu) → contour
 function bookmark(m) {
   const st = state.favMovies.has(m.id) ? 'on' : state.seen[m.id] ? 'seen' : '';
@@ -2021,7 +2075,7 @@ function offRows(films) {
     return `<li class="item off${state.open.has(key) ? ' open' : ''}" data-key="${key}">
     <div class="row film-row" role="button" tabindex="0">
       <span class="poster">${posterImg(m.poster)}</span>
-      <span class="title with-fav"><span>${esc(m.title)}${orig}</span>${bookmark(m)}</span>
+      <span class="title with-fav"><span>${esc(m.title)}${orig}</span><span class="fav-col">${bookmark(m)}${palsHtml(m.id)}</span></span>
       <span class="who"><span>${esc(m.directors.slice(0, 2).join(', ') || '—')}</span><span class="year">${esc(m.year || '')}</span></span>
       <span class="year-col">${esc(m.year || '')}</span>
       <span class="cells"></span>
@@ -2049,7 +2103,7 @@ function movieRow(key, m, shows = []) {
   return `<li class="item${open}" data-key="${key}">
     <div class="row film-row" role="button" tabindex="0">
       <span class="poster">${posterImg(m.poster)}${ap ? '<span class="ap-badge">Avant 1<sup>re</sup></span>' : ''}</span>
-      <span class="title with-fav">${ap ? '<span class="ap" title="Avant-première">Avant<br>première</span>' : ''}<span>${esc(m.title)}${orig}</span>${bookmark(m)}</span>
+      <span class="title with-fav">${ap ? '<span class="ap" title="Avant-première">Avant<br>première</span>' : ''}<span>${esc(m.title)}${orig}</span><span class="fav-col">${bookmark(m)}${palsHtml(m.id)}</span></span>
       <span class="who"><span>${esc(m.directors.slice(0, 2).join(', ') || '—')}</span><span class="year">${esc(m.year || '')}</span></span>
       <span class="year-col">${esc(m.year || '')}</span>
       ${ratingCells(m)}
@@ -2889,20 +2943,17 @@ function loadProfile(id) {
   dropGoneCinemas();
   for (const k of state.hiddenControls) if (FILTERS[k] && isActive(k)) resetControl(k); // pas de filtre actif invisible
 }
-// Couleur du profil sur les boutons noirs, et onglets (à partir de deux profils)
+// Couleur du profil sur les boutons noirs, et onglets sur ordinateur (à partir de deux profils)
 function paintProfile() {
   const list = profiles(), color = colorOf(profileOf(profileId));
   document.documentElement.style.setProperty('--key', color);
   $('meta[name="theme-color"]').content = color;
   const tabs = $('#ptabs');
   tabs.hidden = list.length < 2;
-  const map = state.view === 'map' && MOBILE.matches;
   tabs.innerHTML = tabs.hidden ? '' : list.map((p) => {
-    const on = p.id === profileId && !map;
+    const on = p.id === profileId;
     return `<button type="button" data-p="${p.id}"${on ? ' class="on" aria-current="page"' : ''}><i class="prof-dot" style="--c:${colorOf(p)}"></i>${esc(p.name)}</button>`;
-  }).join('') + `<button type="button" data-tomap${map ? ' class="on" aria-current="page"' : ''}>Carte</button>`;
-  const on = tabs.querySelector('.on');
-  if (on) tabs.scrollLeft = on.offsetLeft - tabs.offsetLeft - (tabs.clientWidth - on.offsetWidth) / 2;
+  }).join('');
 }
 
 const canAddProfile = () => hasAccount() && profiles().length < MAX_PROFILES && store.get('profileSeq', 1) < 99;
@@ -3085,8 +3136,9 @@ async function initFriends() {
   if (invite) openFriends();
   await checkFollowers();
   publishProfile().catch(() => {}); // remet le profil à jour (favoris, films vus)
-  // En revenant sur le site (onglet, appli rouverte) : nouveaux abonnés éventuels
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkFollowers(); });
+  loadFriends(); // leurs favoris, affichés dans la liste des films
+  // En revenant sur le site (onglet, appli rouverte) : nouveaux abonnés éventuels, favoris des amis
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkFollowers().then(loadFriends); });
 }
 
 // Personnes qui ont accepté mon invitation depuis la dernière visite : je les suis en retour
@@ -3127,6 +3179,7 @@ async function loadFriends() {
     try { friendsCache.set(share, await friendsApi(`/u/${share}`)); } catch { /* garde l'ancienne version */ }
   }));
   if (invite && friendsCache.get(invite.share)) invite.name = friendLabel(friendsCache.get(invite.share));
+  refreshPals();
   if (!$('#friendsPanel').hidden) renderFriends();
 }
 
@@ -3288,6 +3341,7 @@ async function onFriendsClick(e) {
   } catch {
     friendsMsg = 'Action impossible pour le moment. Vérifiez votre connexion et réessayez.';
   }
+  refreshPals(); // ami ajouté ou retiré
   renderFriends();
 }
 
