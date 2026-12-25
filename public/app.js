@@ -271,6 +271,7 @@ async function init() {
   });
   if (JOIN_KEY) { openPrefs(); setPrefsTab('donnees'); } // montre le résultat de la synchronisation
   initFriends();
+  if (pushOn()) alertsChanged(); // alertes modifiées sur un autre appareil, ou film vu à l'affiche dans l'appli
   showSwipeHint();
 }
 
@@ -2082,6 +2083,94 @@ function alertBell(id) {
   return `<button class="malert${on ? ' on' : ''}" data-id="${id}" title="${label}" aria-label="${label}" aria-pressed="${on}"><svg viewBox="0 0 24 24" aria-hidden="true">${BELL}</svg></button>`;
 }
 const marks = (m) => `<span class="marks">${bookmark(m)}${alertBell(m.id)}</span>`;
+// Notifications de cet appareil : le serveur prévient le matin quand un film en alerte arrive à l'affiche (sw.js, worker/src/push.js).
+// Abonnement propre à l'appareil, jamais synchronisé. pcsync.push = { sent, at } une fois activé
+const PUSH_KEY = 'pcsync.push', PUSH_ASKED = 'pcsync.pushAsked';
+const canPush = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const pushOn = () => canPush && !!localStorage.getItem(PUSH_KEY) && Notification.permission === 'granted';
+let pushKey; // clé publique du serveur ; null : notifications non proposées
+async function loadPushKey() {
+  if (pushKey !== undefined || !SYNC.endpoint) return pushKey ?? null;
+  try {
+    const r = await fetch(SYNC.endpoint + '/push');
+    pushKey = r.ok ? (await r.json()).key : r.status === 404 || r.status === 400 ? null : undefined;
+  } catch { /* hors ligne : on redemandera */ }
+  return pushKey ?? null;
+}
+const pushApi = (method, body) => fetch(SYNC.endpoint + '/push', { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), keepalive: true })
+  .then((r) => { if (!r.ok) throw new Error(r.status); });
+async function enablePush() {
+  // la demande d'autorisation d'abord : Safari l'exige dans la foulée du toucher
+  if (await Notification.requestPermission() !== 'granted') return false;
+  await navigator.serviceWorker.register('sw.js');
+  const reg = await navigator.serviceWorker.ready;
+  const raw = Uint8Array.from(atob(pushKey.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+  const old = await reg.pushManager.getSubscription();
+  if (old) await old.unsubscribe(); // peut dater d'une ancienne clé
+  await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: raw });
+  localStorage.setItem(PUSH_KEY, '{}');
+  try { await sendAlerts(); } catch (e) { await disablePush(); throw e; }
+  return true;
+}
+async function disablePush() {
+  localStorage.removeItem(PUSH_KEY);
+  const reg = canPush && await navigator.serviceWorker.getRegistration(), sub = await reg?.pushManager.getSubscription();
+  if (!sub) return;
+  await pushApi('DELETE', { endpoint: sub.endpoint }).catch(() => {}); // hors ligne : l'adresse, désormais morte, sera effacée au prochain envoi
+  await sub.unsubscribe();
+}
+// Envoie les alertes de tous les profils ; rien si le serveur les a déjà (rappel une fois par semaine : la fiche y expire)
+async function sendAlerts() {
+  if (!pushOn()) return;
+  const sub = await (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription();
+  if (!sub) return localStorage.removeItem(PUSH_KEY); // retiré par le navigateur
+  const alerts = {};
+  if (state.alertsOn) for (const p of profiles()) for (const [id, a] of Object.entries(p.id === profileId ? state.alerts : store.get('alerts', {}, p.id))) alerts[id] = a.title;
+  const known = Object.keys(alerts).filter((id) => playingFilms().has(id));
+  const sent = JSON.stringify([sub.endpoint, alerts, known]), last = JSON.parse(localStorage.getItem(PUSH_KEY));
+  if (last.sent === sent && Date.now() - last.at < 7 * 864e5) return;
+  await pushApi('PUT', { sub: sub.toJSON(), alerts, known });
+  localStorage.setItem(PUSH_KEY, JSON.stringify({ sent, at: Date.now() }));
+}
+let pushTimer;
+const alertsChanged = () => { clearTimeout(pushTimer); pushTimer = setTimeout(() => sendAlerts().catch(() => {}), 600); }; // échec : repris à la prochaine ouverture
+// Première cloche : propose les notifications, une seule fois
+async function askPush() {
+  if (!canPush || pushOn() || Notification.permission !== 'default' || localStorage.getItem(PUSH_ASKED) || $('.push-ask') || !await loadPushKey()) return;
+  const el = document.createElement('div');
+  el.className = 'push-ask';
+  el.setAttribute('role', 'dialog');
+  el.setAttribute('aria-label', 'Notifications');
+  el.innerHTML = '<p>Recevoir une notification quand un film de vos alertes arrive à l’affiche ?</p><div><button type="button" class="yes">Oui</button><button type="button">Non merci</button></div>';
+  el.onclick = async (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    localStorage.setItem(PUSH_ASKED, '1');
+    el.remove();
+    if (b.classList.contains('yes')) await enablePush().catch(() => alert('Activation impossible pour le moment. Réessayez dans Compte → Affichage → Alertes.'));
+    renderPush();
+  };
+  document.body.append(el);
+}
+// Compte → Affichage → Alertes
+async function renderPush(note = '') {
+  const box = $('#pushBox');
+  if (!state.alertsOn || !await loadPushKey()) { box.innerHTML = ''; return; }
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (!canPush) {
+    box.innerHTML = `<p class="hint">${ios ? 'Pour recevoir des notifications sur iPhone ou iPad, ajoutez Cinoche à l’écran d’accueil (onglet App), puis ouvrez-le de là. iOS 16.4 ou plus récent.' : 'Ce navigateur ne permet pas les notifications.'}</p>`;
+    return;
+  }
+  const denied = Notification.permission === 'denied';
+  box.innerHTML = `<div class="checks"><label class="pop-opt"><input type="checkbox" id="pushOn"${pushOn() ? ' checked' : ''}${denied ? ' disabled' : ''} /><span>Notifications sur cet appareil</span></label></div>
+    <p class="hint">${note || (denied ? 'Les notifications de Cinoche sont bloquées : autorisez-les dans les réglages de l’appareil ou du navigateur.' : 'Le matin vers 9 h, si un film de vos alertes vient d’arriver à l’affiche.')}</p>`;
+  $('#pushOn').onchange = async (e) => {
+    e.target.disabled = true;
+    let msg = '';
+    try { e.target.checked ? await enablePush() : await disablePush(); } catch { msg = 'Activation impossible pour le moment. Vérifiez votre connexion et réessayez.'; }
+    renderPush(msg);
+  };
+}
 // Films qui ont au moins une séance à venir, quels que soient les filtres (recalculé à chaque minute)
 let playing = { stamp: '', ids: new Set() };
 function playingFilms() {
@@ -2097,6 +2186,8 @@ function toggleAlert(id) {
     state.alerts[id] = { title: m.title, originalTitle: m.originalTitle || null, year: m.year || null, directors: m.directors.slice(0, 2), poster: m.poster || null, at: parisNow().date };
   }
   store.set('alerts', state.alerts);
+  alertsChanged();
+  if (state.alerts[id]) askPush();
   for (const k of Object.keys(faceCache)) delete faceCache[k];
   if (state.onlyAlerts) return render();
   // Comme pour les favoris, la ligne ne bouge pas sous le doigt : elle montera en tête au prochain affichage de la liste
@@ -2114,7 +2205,7 @@ function paintAlert(id) {
 function dropAlert(id) {
   for (const p of profiles()) {
     const l = p.id === profileId ? state.alerts : store.get('alerts', {}, p.id);
-    if (l[id]) { delete l[id]; store.set('alerts', l, p.id); }
+    if (l[id]) { delete l[id]; store.set('alerts', l, p.id); alertsChanged(); }
   }
 }
 // Boutons « Alertes » (barre du haut, colonne des filtres) : seulement s'il y a au moins une alerte ; le nombre (ordinateur) est celui des films à l'affiche
@@ -3080,6 +3171,7 @@ function renderPrefs() {
   // Classer les films par note : un second bouton à droite de chaque note affichée (une seule à la fois)
   const sortKey = defaultSort();
   $('#alertsOn').checked = state.alertsOn;
+  renderPush();
   $('#sortRatingOn').checked = sortKey !== 'copies';
   const pick = (r) =>
     sortKey === 'copies' ? '' : `<label class="pop-opt sort-pick" title="Classer les films par cette note"><input type="radio" name="sortRating" value="${r.key}" aria-label="Classer les films par ${esc(r.title)}" ${sortKey === r.key ? 'checked' : ''} ${state.showRatings.has(r.key) ? '' : 'disabled'} /></label>`;
@@ -3843,6 +3935,8 @@ function bindPrefs() {
   $('#alertsOn').onchange = (e) => {
     state.alertsOn = e.target.checked;
     store.set('alertsOn', state.alertsOn);
+    alertsChanged();
+    renderPush();
     for (const k of Object.keys(faceCache)) delete faceCache[k];
     render();
   };
@@ -3888,8 +3982,9 @@ function bindPrefs() {
     try { importPrefs(fromCode(code)); } catch { status('Code invalide ou incomplet.'); }
   };
 
-  $('#forget').onclick = () => {
+  $('#forget').onclick = async () => {
     if (!confirm('Effacer toutes les préférences enregistrées dans ce navigateur (favoris, masquages, position…) ?')) return;
+    await disablePush().catch(() => {});
     // efface ce navigateur (préférences + connexion au compte) ; les données du compte en ligne restent intactes
     Object.keys(localStorage).filter((k) => k.startsWith('pc.') || k.startsWith('pcsync.')).forEach((k) => localStorage.removeItem(k));
     location.href = location.pathname;
