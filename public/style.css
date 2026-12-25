@@ -16,6 +16,7 @@
   --active: #ffffff;
   --accent: #ffffff;
   --on-accent: #111111;
+  --top: #000; /* barre du haut sur mobile : couleur du profil, noire sur la carte */
   --key: #000; /* boutons noirs : couleur du profil affiché (app.js, paintProfile) */
   --pad: clamp(12px, 1.5vw, 20px);
   --poster: 58px; /* ordinateur : titre et « Bande-annonce » alignés sur les cinémas des séances (8 + 58 + 20 = 8 + 8 + 56 + 14) */
@@ -375,12 +376,15 @@ main { padding: 0 var(--pad) 0 var(--gutter); min-width: 0; }
 .title.with-fav > .ap { align-self: center; }
 /* Signet centré sur la première ligne du titre (hauteur d'une ligne), même si le titre en fait deux */
 .mfav { flex: none; display: inline-grid; place-items: center; height: calc(var(--fs-title) * 1.2); box-sizing: border-box; margin-left: 0; padding: 0 2px; border: 0; background: none; color: var(--key); cursor: pointer; }
-.mfav svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: miter; }
-.mfav:not(.on):not(.seen) { opacity: .45; }
-.mfav:hover { opacity: 1; }
-.mfav.on svg { fill: currentColor; }
+.mfav svg { width: 24px; height: 24px; margin-right: -4px; fill: none; stroke: currentColor; stroke-width: 1; stroke-linejoin: miter; }
+.mfav:not(.on):not(.seen) path { opacity: .45; }
+.mfav:hover path { opacity: 1 !important; }
+.mfav text { fill: currentColor; stroke: none; font: 700 10px var(--sans); text-anchor: middle; } /* nombre d'amis intéressés */
+.mfav text.small { font-size: 7.5px; }
+.mfav.on text { fill: #fff; }
+.mfav.on path { fill: currentColor; }
 .mfav.seen { color: var(--ink); } /* « vu » est commun aux profils : pas de couleur */
-.mfav.seen svg { stroke-width: 2.4; }
+.mfav.seen svg { stroke-width: 1.6; }
 
 /* Détail */
 .detail { padding: 6px 8px 24px 8px; display: none; background: var(--active); }
@@ -997,7 +1001,7 @@ sup { font-size: .7em; line-height: 0; vertical-align: super; }
 /* Mobile : en-tête sur fond noir, pictos et textes en blanc */
 @media (max-width: 860px) {
   /* filets et fonds actifs en blanc translucide : ils s'accordent à la couleur du profil */
-  .top { --bg: var(--key); --surface: var(--key); --ink: #fff; --muted: rgba(255, 255, 255, .75); --faint: rgba(255, 255, 255, .33); --line: rgba(255, 255, 255, .2); --hair: rgba(255, 255, 255, .16); --hover: rgba(255, 255, 255, .1); --active: rgba(255, 255, 255, .15); background: var(--key); color: #fff; border-color: var(--key); transition: background-color .3s ease; }
+  .top { --bg: var(--top); --surface: var(--top); --ink: #fff; --muted: rgba(255, 255, 255, .75); --faint: rgba(255, 255, 255, .33); --line: rgba(255, 255, 255, .2); --hair: rgba(255, 255, 255, .16); --hover: rgba(255, 255, 255, .1); --active: rgba(255, 255, 255, .15); background: var(--top); color: #fff; border-color: var(--top); transition: background-color .3s ease; }
   .top .burger, .top .search, .top .search input, .top .search-close { background: transparent; color: #fff; }
   .top .search input::placeholder { color: var(--muted); }
 }
@@ -1422,15 +1426,17 @@ html { touch-action: manipulation; } /* pas de zoom par double appui */
 .friend-qr { margin-top: 14px; text-align: center; }
 .friend-qr svg { display: block; width: min(280px, 100%); height: auto; margin: 0 auto 10px; background: #fff; }
 
-/* Amis qui ont aussi le film en favori : gélules sous le signet, qui défilent à la verticale s'il y en a beaucoup.
-   Posées par-dessus la ligne : elles ne changent pas sa hauteur. */
-.fav-col { position: relative; flex: none; display: inline-flex; justify-content: flex-end; }
-.pals { position: absolute; z-index: 1; top: 100%; right: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; width: max-content; max-height: 36px; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; }
+/* Fiche film : amis qui ont aussi le film en favori, sur une ligne au-dessus d'« Infos » ; les gélules défilent à l'horizontale */
+.pals-row { --pals-gap: var(--pgap, 18px); display: flex; align-items: center; border-top: 1px solid var(--hair); font: var(--fs-text) var(--sans); }
+.pals-row > span { position: relative; z-index: 1; flex: none; align-self: stretch; display: flex; align-items: center; box-sizing: border-box; min-width: 60px; background: #fff; }
+.pals-row > span::after { content: ''; position: absolute; top: 0; bottom: 0; left: 100%; width: var(--pals-gap); background: linear-gradient(to right, #fff, rgba(255, 255, 255, 0)); pointer-events: none; } /* les gélules s'effacent en passant derrière « Intéressés » */
+.pals { display: flex; gap: 6px; min-width: 0; margin: 0; padding: 6px 0 6px var(--pals-gap); list-style: none; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
 .pals::-webkit-scrollbar { display: none; }
-.pals i { flex: none; box-sizing: border-box; max-width: 50px; height: 15px; padding: 0 4px; border-radius: 999px !important; background: var(--hair); color: var(--ink); font: 600 9px/15px var(--sans); text-align: center; white-space: nowrap; overflow: hidden; }
+.pals li { flex: none; padding: 0 7px; border-radius: 999px !important; background: var(--hair); font-size: var(--fs-text); line-height: 21px; white-space: nowrap; }
 @media (max-width: 860px) {
-  .pals { max-height: 62px; } /* du signet au bas de l'affiche : trois gélules et le haut de la suivante */
-  .fav-col:has(.pals) { min-width: 50px; }
-  .film-row:has(.pals) .who { padding-right: 56px; }
-  #results .film-row:has(.pals) .cells { margin-right: 56px; padding-right: 0; } /* les notes s'arrêtent avant les gélules */
+  .pals-row { margin-right: calc(-1 * var(--pad)); }
+  .pals-row > span { min-width: var(--poster); }
+  .pals { padding-right: var(--pad); }
+  .detail:has(.day-tabs) > .pals-row { margin-left: calc(-1 * var(--pad)); padding-left: var(--pad); } /* filet sur toute la largeur, comme celui d'« Infos » */
+  .has-pals > .trailer-toggle { top: auto; transform: translateY(-100%); } /* reste sur la ligne d'« Infos » */
 }
