@@ -3236,8 +3236,8 @@ function profilesHtml() {
     <ul class="prof-list">${list.map((p) => `<li class="prof-row" data-id="${p.id}">
       <input value="${esc(p.name)}" maxlength="20" aria-label="Nom du profil" autocomplete="off" />
       <div class="prof-colors" role="group" aria-label="Couleur">${Object.entries(PROFILE_COLORS).map(([k, [label, c]]) => `<button type="button" data-color="${k}" style="--c:${c}" title="${label}" aria-label="${label}" aria-pressed="${p.color === k}"${p.color === k ? ' class="on"' : ''}></button>`).join('')}</div>
-      ${list.length > 1 ? '<button type="button" class="link" data-prof="del">Supprimer</button>' : ''}</li>`).join('')}</ul>
-    ${canAddProfile() ? '<div class="btns"><button type="button" class="btn" data-prof="add">Ajouter un profil</button></div>' : ''}`;
+      ${list.length > 1 ? '<button type="button" class="btn danger" data-prof="del">Supprimer</button>' : ''}</li>`).join('')}</ul>
+    ${canAddProfile() ? '<div class="btns"><button type="button" class="btn" data-prof="add">+ Ajouter un profil</button></div>' : ''}`;
 }
 let profHtml = '';
 function renderProfiles() {
@@ -3412,7 +3412,7 @@ async function initFriends() {
     if (d.open) friendOpen.add(d.dataset.share);
     else { friendOpen.delete(d.dataset.share); friendToTop(d); }
   }, true);
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#friendsPanel').hidden) closeFriends(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#friendsPanel').hidden && !closeFriendMenu()) closeFriends(); });
   if (invite) openFriends();
   await checkFollowers();
   publishProfile().catch(() => {}); // remet le profil à jour (favoris, films vus)
@@ -3451,7 +3451,7 @@ function openFriends() {
   $('#friendsClose').focus({ preventScroll: true });
   checkFollowers().then(loadFriends);
 }
-function closeFriends() { hidePanel($('#friendsPanel'), $('#friendsOverlay')); }
+function closeFriends() { closeFriendMenu(); hidePanel($('#friendsPanel'), $('#friendsOverlay')); }
 
 async function loadFriends() {
   const shares = [...store.get('following', []).map((f) => f.share), ...(invite ? [invite.share] : [])];
@@ -3527,13 +3527,13 @@ function renderFriends() {
       ${picker}
       ${on ? `<p class="hint">Envoyez ce lien aux personnes de votre choix : en l’ouvrant, elles pourront suivre ce profil et vous les suivrez en retour.</p>
       <input class="friend-link" readonly aria-label="Lien d’invitation" value="${esc(followLink(shareOf(prof, pick.id)))}" />
-      <div class="btns"><button class="btn" data-f="send">Envoyer le lien</button>${qrButton}<button class="btn" data-f="unshare">Ne plus partager ce profil</button></div>${qrBox}`
+      <div class="btns"><button class="btn" data-f="send">Envoyer le lien</button>${qrButton}<button class="btn danger" data-f="unshare">Ne plus partager ce profil</button></div>${qrBox}`
       : `<p class="hint">Ce profil n’est pas partagé.</p><div class="btns"><button class="btn" data-f="create">Partager ce profil</button></div>`}`;
   } else {
     html += `<p>Partagé sous le nom <b>${esc(prof.name)}</b>.</p>
       <p class="hint">Envoyez ce lien aux personnes de votre choix : en l’ouvrant, elles pourront vous suivre et vous les suivrez en retour.</p>
       ${prof.share ? `<input class="friend-link" readonly value="${esc(followLink(shareOf(prof, pick.id)))}" />` : ''}
-      <div class="btns"><button class="btn" data-f="send"${prof.share ? '' : ' disabled'}>Envoyer le lien</button>${qrButton}<button class="btn" data-f="stop">Arrêter le partage</button></div>${qrBox}`;
+      <div class="btns"><button class="btn" data-f="send"${prof.share ? '' : ' disabled'}>Envoyer le lien</button>${qrButton}<button class="btn danger" data-f="stop">Arrêter le partage</button></div>${qrBox}`;
   }
   html += '</section>';
 
@@ -3547,13 +3547,14 @@ function renderFriends() {
     const favs = pub?.favs || [];
     const tab = friendTab.get(f.share) || 'fav';
     return `<details class="friend" data-share="${f.share}"${friendOpen.has(f.share) ? ' open' : ''}>
-      <summary>${pub?.profile?.name ? `<i class="prof-dot" style="--c:${colorOf(pub.profile)}"></i>` : ''}<b>${esc(pub ? friendLabel(pub) : f.name)}</b><small>${gone ? 'n’est plus partagé' : pub ? `${favs.length} favori${favs.length > 1 ? 's' : ''} · ${seen.length} vu${seen.length > 1 ? 's' : ''}` : 'chargement…'}</small></summary>
+      <summary>${pub?.profile?.name ? `<i class="prof-dot" style="--c:${colorOf(pub.profile)}"></i>` : ''}<b>${esc(pub ? friendLabel(pub) : f.name)}</b><small>${gone ? 'n’est plus partagé' : pub ? `${favs.length} favori${favs.length > 1 ? 's' : ''} · ${seen.length} vu${seen.length > 1 ? 's' : ''}` : 'chargement…'}</small>
+        <span class="friend-more"><button type="button" class="friend-dots" data-f="more" aria-label="Actions pour ${esc(pub?.name || f.name)}" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="1.7" /><circle cx="12" cy="12" r="1.7" /><circle cx="12" cy="19" r="1.7" /></svg></button>
+        <span class="friend-menu" role="menu" hidden><button type="button" role="menuitem" data-f="unfollow">Ne plus suivre</button></span></span></summary>
       ${pub ? `<div class="seg friend-tabs" role="tablist" aria-label="Films de ${esc(pub.name)}">${[['fav', 'Favoris'], ['seen', 'Vus'], ['alert', 'Alertes']].map(([k, label]) =>
         `<button type="button" role="tab" data-f="tab" data-tab="${k}" aria-selected="${tab === k}"${tab === k ? ' class="on"' : ''}>${label}</button>`).join('')}</div>
       <div role="tabpanel" data-list="fav"${tab === 'fav' ? '' : ' hidden'}>${friendFilms(favs, 'fav')}</div>
       <div role="tabpanel" data-list="seen"${tab === 'seen' ? '' : ' hidden'}>${friendFilms(seen, 'seen')}</div>
       <div role="tabpanel" data-list="alert"${tab === 'alert' ? '' : ' hidden'}>${friendFilms(pub.alerts || [], 'alert')}</div>` : ''}
-      <div class="btns"><button class="btn" data-f="unfollow">Ne plus suivre</button></div>
     </details>`;
   }).join('');
   html += '</section><p class="prefs-foot"><a href="confidentialite.html">Données et confidentialité</a></p>';
@@ -3567,8 +3568,25 @@ function friendToTop(box) {
   if (gap < 0) panel.scrollTop += gap;
 }
 
+// Menu « ⋮ » d'un ami : un seul ouvert à la fois ; false s'il n'y en avait pas
+function closeFriendMenu() {
+  const m = $('#friendsBody .friend-menu:not([hidden])');
+  if (!m) return false;
+  m.hidden = true;
+  m.previousElementSibling.setAttribute('aria-expanded', 'false');
+  return true;
+}
 async function onFriendsClick(e) {
+  if (e.target.closest('.friend-more')) e.preventDefault(); // dans la ligne du nom : ne déplie pas l'ami
   const b = e.target.closest('[data-f]');
+  if (b?.dataset.f === 'more') {
+    const menu = b.nextElementSibling, open = menu.hidden;
+    closeFriendMenu();
+    menu.hidden = !open;
+    b.setAttribute('aria-expanded', open);
+    return;
+  }
+  if (closeFriendMenu() && !b) { e.preventDefault(); return; } // toucher ailleurs ferme seulement le menu
   if (!b) return;
   const act = b.dataset.f;
   if (act === 'tab') { // Favoris / Vus / Alertes : sur place, sans redessiner le panneau
@@ -3719,14 +3737,14 @@ function renderSync(st = sync.syncState()) {
   } else if (!st.configured) {
     html = '<p class="hint">La synchronisation n’est pas encore activée sur ce site : vos préférences restent dans ce navigateur pour l’instant.</p>';
   } else if (st.key) {
-    // Pastille de synchronisation : le picto relance l'échange (récupère la version en ligne, puis envoie celle d'ici)
-    html = `<div class="sync-status"><button class="sync-refresh${st.busy ? ' busy' : ''}" data-sync="now"${st.busy ? ' disabled' : ''} aria-label="Synchroniser maintenant" title="Synchroniser maintenant"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3" /><path d="M19.5 4v4.5H15" /></svg></button>
-        <span>${st.busy ? 'Synchronisation…' : st.error ? 'Synchronisation à refaire' : 'Synchronisé avec les données les plus récentes'}${when && !st.busy ? `<small>${esc(when)}</small>` : ''}</span></div>
-      <p class="hint">Vos préférences (y compris votre position enregistrée) suivent sur tous les appareils où vous utilisez cette clé.</p>
+    // Sous la clé, pastille de synchronisation : le picto relance l'échange (récupère la version en ligne, puis envoie celle d'ici)
+    html = `<p class="hint">Vos préférences (y compris votre position enregistrée) suivent sur tous les appareils où vous utilisez cette clé.</p>
       <div class="sync-key"><code>${esc(sync.formatKey(st.key))}</code></div>
       <p class="hint"><b>Gardez cette clé</b> : c’est le seul moyen de retrouver vos préférences. Pour ajouter un appareil, copiez-la et collez-la dans Compte sur cet appareil, ou ouvrez-y le lien.</p>
+      <div class="sync-status"><button class="sync-refresh${st.busy ? ' busy' : ''}" data-sync="now"${st.busy ? ' disabled' : ''} aria-label="Synchroniser maintenant" title="Synchroniser maintenant"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3" /><path d="M19.5 4v4.5H15" /></svg></button>
+        <span>${st.busy ? 'Synchronisation…' : st.error ? 'Synchronisation à refaire' : 'Synchronisé avec les données les plus récentes'}${when && !st.busy ? `<small>${esc(when)}</small>` : ''}</span></div>
       <div class="btns"><button class="btn" data-sync="copy-key">Copier la clé</button><button class="btn" data-sync="copy-link">Copier le lien</button></div>
-      <div class="btns"><button class="btn" data-sync="leave">Quitter sur ce navigateur</button><button class="btn" data-sync="delete">Supprimer le compte</button></div>`;
+      <div class="btns"><button class="btn danger" data-sync="leave">Quitter sur ce navigateur</button><button class="btn danger" data-sync="delete">Supprimer le compte</button></div>`;
   } else {
     html = `<p class="hint">Sans e-mail ni mot de passe : une <b>clé secrète</b> donne accès à vos préférences sur tous vos navigateurs et appareils. <a href="confidentialite.html">Données et confidentialité</a></p>
       <div class="btns"><button class="btn" data-sync="create"${st.busy ? ' disabled' : ''}>${st.busy ? 'Création…' : 'Créer un compte'}</button></div>

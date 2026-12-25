@@ -851,7 +851,7 @@ sup { font-size: .7em; line-height: 0; vertical-align: super; }
 .filters-icon svg { stroke-width: 1.3; stroke-linecap: butt; } /* picto des filtres : trait affiné, sinon il paraît plus gras que les autres */
 
 /* Compte : état de la synchronisation, avec le picto pour la relancer */
-.sync-status { display: flex; align-items: center; gap: 10px; margin: 4px 0 10px; }
+.sync-status { display: flex; align-items: center; gap: 10px; margin: 12px 0; }
 .sync-status span { display: flex; flex-direction: column; font-size: var(--fs-text); }
 .sync-status small { font-size: var(--fs-small); color: var(--muted); }
 .sync-refresh { flex: none; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; }
@@ -1415,7 +1415,6 @@ html { touch-action: manipulation; } /* pas de zoom par double appui */
 .prof-colors button { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; background: none; }
 .prof-colors button::before { content: ''; width: 20px; height: 20px; border-radius: 50% !important; background: var(--c); }
 .prof-colors button.on::before { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--c); }
-.prof-row > .link { color: var(--muted); }
 /* Amis : choix du profil à partager */
 .share-pick { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
 .share-pick button { display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 12px; border: 1px solid var(--hair); border-radius: 999px !important; background: none; color: var(--ink); font: var(--fs-text) var(--sans); }
@@ -1509,3 +1508,23 @@ html { touch-action: manipulation; } /* pas de zoom par double appui */
   .item.seen > .film-row > .title { margin-top: 2px; }
   .item.seen > .film-row > .who, .item.seen > .film-row > .year-col, .item.seen > .film-row > .cells { margin-top: calc(2px + (var(--fs-title) - var(--fs-text)) * .6); } /* sur la ligne du titre */
 }
+
+/* Compte et Amis : boutons d'action en gélules, en contour ; actions sensibles (supprimer, quitter, ne plus partager…) en rouge */
+:is(#prefs, #friendsPanel) .btn { padding: 4px 14px; border-radius: 999px !important; }
+:is(#prefs, #friendsPanel) .btn:not(.primary) { background: none; }
+:is(#prefs, #friendsPanel) .btn:not(.primary):hover { background: var(--hover); }
+:is(#prefs, #friendsPanel) .btn.danger, :is(#prefs, #friendsPanel) .btn.danger:hover { color: #c62828; border-color: #c62828; }
+/* Champs de texte : même hauteur contenue que les boutons */
+#prefs :is(.addr, .sync-form, .prof-row) input { padding: 3px 9px; }
+#friendsPanel :is(.friend-name input, .friend-link) { padding: 5px 9px; }
+#prefs .sync-key code { padding: 6px 9px; }
+
+/* Amis : menu « ⋮ » au bout de la ligne du nom */
+.friend-more { order: 1; flex: none; align-self: center; position: relative; margin: 0 -8px 0 -6px; }
+.friend-dots { display: grid; place-items: center; width: 32px; height: 36px; padding: 0; border: 0; background: none; color: var(--ink); cursor: pointer; }
+.friend-dots svg { width: 18px; height: 18px; fill: currentColor; }
+.friend-menu { position: absolute; top: 100%; right: 8px; border: 1px solid var(--line); border-radius: 10px !important; overflow: hidden; background: var(--active); box-shadow: 0 6px 20px rgba(0, 0, 0, .16); }
+.friend-menu[hidden] { display: none; }
+.friend-menu button { display: block; padding: 11px 16px; border: 0; background: none; color: #c62828; font: var(--fs-text) var(--sans); white-space: nowrap; cursor: pointer; }
+.friend-menu button:hover { background: var(--hover); }
+.friend summary:has(.friend-menu:not([hidden])) { z-index: 3; }
