@@ -1998,13 +1998,14 @@ function indexPals(saved) {
   }
 }
 indexPals(readPals());
-function palsHtml(id) {
-  const names = palsByFilm.get(String(id));
-  if (!names) return '';
-  const label = `Aussi en favori : ${names.join(', ')}`;
-  return `<span class="pals" role="img" title="${esc(label)}" aria-label="${esc(label)}">${names.map((n) => `<i>${esc([...n.trim()].slice(0, 6).join('').trim())}</i>`).join('')}</span>`;
+// Fiche du film : ligne « Intéressés » au-dessus d'« Infos », une gélule par ami
+function setPalsRow(box, id) {
+  box.querySelector(':scope > .pals-row')?.remove();
+  const names = palsByFilm.get(String(id)) || [];
+  box.classList.toggle('has-pals', !!names.length);
+  if (names.length) box.insertAdjacentHTML('afterbegin', `<div class="pals-row"><span>Intéressés</span><ul class="pals">${names.map((n) => `<li>${esc(n)}</li>`).join('')}</ul></div>`);
 }
-// Après un chargement des amis : met à jour les gélules sur place (ni la liste ni le défilement ne bougent)
+// Après un chargement des amis : met à jour les signets et les fiches ouvertes sur place (ni la liste ni le défilement ne bougent)
 function refreshPals() {
   const old = readPals(), saved = {};
   for (const { share } of store.get('following', [])) {
@@ -2017,9 +2018,10 @@ function refreshPals() {
   indexPals(saved);
   filmsCache = null; // listes et copies mises de côté : à refaire
   for (const k of Object.keys(faceCache)) delete faceCache[k];
-  for (const col of document.querySelectorAll('#list .fav-col')) {
-    col.querySelector('.pals')?.remove();
-    col.insertAdjacentHTML('beforeend', palsHtml(col.querySelector('.mfav').dataset.id));
+  for (const b of document.querySelectorAll('#list .mfav')) {
+    const id = b.dataset.id, box = b.closest('.item').querySelector('.detail');
+    b.outerHTML = bookmark(P.movies[id] || offMovies.get(id) || { id });
+    if (box.childElementCount) setPalsRow(box, id);
   }
 }
 
@@ -2031,7 +2033,11 @@ function bookmark(m) {
     seen: ['Vu — cliquer pour réinitialiser', '<path d="M4 12.5l5 5L20 6.5" />'],
     '': ['Ajouter aux favoris', '<path d="M6.5 3.5h11v17l-5.5-4.2-5.5 4.2z" />'],
   }[st];
-  return `<button class="mfav${st ? ' ' + st : ''}" data-id="${m.id}" title="${label}" aria-label="${label}"><svg viewBox="0 0 24 24" aria-hidden="true">${icon}</svg></button>`;
+  // Nombre d'amis qui ont aussi ce film en favori, écrit dans le signet (pas sur la coche « vu »)
+  const n = palsByFilm.get(String(m.id))?.length || 0;
+  const text = label + (n ? ` (${n} ami${n > 1 ? 's' : ''} intéressé${n > 1 ? 's' : ''})` : '');
+  const count = n && st !== 'seen' ? `<text x="12" y="${n > 9 ? 12.8 : 13.6}"${n > 9 ? ' class="small"' : ''}>${n}</text>` : '';
+  return `<button class="mfav${st ? ' ' + st : ''}" data-id="${m.id}" title="${text}" aria-label="${text}"><svg viewBox="0 0 24 24" aria-hidden="true">${icon}${count}</svg></button>`;
 }
 
 // ------------------------------------------------------------------ Recherche Allociné : films pas à l'affiche
@@ -2075,7 +2081,7 @@ function offRows(films) {
     return `<li class="item off${state.open.has(key) ? ' open' : ''}" data-key="${key}">
     <div class="row film-row" role="button" tabindex="0">
       <span class="poster">${posterImg(m.poster)}</span>
-      <span class="title with-fav"><span>${esc(m.title)}${orig}</span><span class="fav-col">${bookmark(m)}${palsHtml(m.id)}</span></span>
+      <span class="title with-fav"><span>${esc(m.title)}${orig}</span>${bookmark(m)}</span>
       <span class="who"><span>${esc(m.directors.slice(0, 2).join(', ') || '—')}</span><span class="year">${esc(m.year || '')}</span></span>
       <span class="year-col">${esc(m.year || '')}</span>
       <span class="cells"></span>
@@ -2103,7 +2109,7 @@ function movieRow(key, m, shows = []) {
   return `<li class="item${open}" data-key="${key}">
     <div class="row film-row" role="button" tabindex="0">
       <span class="poster">${posterImg(m.poster)}${ap ? '<span class="ap-badge">Avant 1<sup>re</sup></span>' : ''}</span>
-      <span class="title with-fav">${ap ? '<span class="ap" title="Avant-première">Avant<br>première</span>' : ''}<span>${esc(m.title)}${orig}</span><span class="fav-col">${bookmark(m)}${palsHtml(m.id)}</span></span>
+      <span class="title with-fav">${ap ? '<span class="ap" title="Avant-première">Avant<br>première</span>' : ''}<span>${esc(m.title)}${orig}</span>${bookmark(m)}</span>
       <span class="who"><span>${esc(m.directors.slice(0, 2).join(', ') || '—')}</span><span class="year">${esc(m.year || '')}</span></span>
       <span class="year-col">${esc(m.year || '')}</span>
       ${ratingCells(m)}
@@ -2150,6 +2156,7 @@ function fillDetail(li) {
     const why = P.movies[it.m.id] ? 'Aucune séance à venir ne correspond à vos filtres.' : 'Aucune séance prévue à Paris cette semaine.';
     box.innerHTML = `<div class="film-head"><div class="film-main"><p class="credits">${why}</p></div><aside class="film-side"></aside>` +
       `<aside class="film-links"><ul class="credits links link-pills"><li><a href="${FILM_URL(it.m.id)}" target="_blank" rel="noopener">Allociné</a></li></ul></aside></div>`;
+    setPalsRow(box, it.m.id);
     return;
   }
   if (it.m) {
@@ -2192,6 +2199,7 @@ function fillDetail(li) {
       (state.showOrder === 'time' ? showsByTime(it.shows) : places
         .map(({ t, ss }) => `<div class="place"><div class="place-name">${state.favs.has(t.id) ? '★ ' : ''}${esc(t.name)}<small>${fmtPlace(t.address || t.area)}${dist(t) != null ? ` · ${fmtDistance(dist(t))}` : ''}</small><a class="pill-link route-btn" href="${routeUrl(t)}" target="_blank" rel="noopener">Itinéraire</a></div>${timeChips(ss, t.id)}</div>`)
         .join(''));
+    setPalsRow(box, m.id);
   } else {
     const t = it.t;
     const byM = new Map();
@@ -2947,7 +2955,9 @@ function loadProfile(id) {
 function paintProfile() {
   const list = profiles(), color = colorOf(profileOf(profileId));
   document.documentElement.style.setProperty('--key', color);
-  $('meta[name="theme-color"]').content = color;
+  const top = state.view === 'map' ? '#000000' : color; // la carte n'appartient à aucun profil : barre du haut noire
+  document.documentElement.style.setProperty('--top', top);
+  $('meta[name="theme-color"]').content = top;
   const tabs = $('#ptabs');
   tabs.hidden = list.length < 2;
   tabs.innerHTML = tabs.hidden ? '' : list.map((p) => {
