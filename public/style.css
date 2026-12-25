@@ -384,7 +384,7 @@ main { padding: 0 var(--pad) 0 var(--gutter); min-width: 0; }
 .mfav.on text { fill: #fff; }
 .mfav.on path { fill: currentColor; }
 .mfav.seen { color: var(--ink); } /* « vu » est commun aux profils : pas de couleur */
-.mfav.seen svg { stroke-width: 1.6; }
+.mfav.seen svg { stroke-width: 1.4; }
 
 /* Détail */
 .detail { padding: 6px 8px 24px 8px; display: none; background: var(--active); }
@@ -1491,4 +1491,21 @@ html { touch-action: manipulation; } /* pas de zoom par double appui */
   .pals { padding-right: var(--pad); }
   .detail:has(.day-tabs) > .pals-row { margin-left: calc(-1 * var(--pad)); padding-left: var(--pad); } /* filet sur toute la largeur, comme celui d'« Infos » */
   .has-pals > .trailer-toggle { top: auto; transform: translateY(-100%); } /* reste sur la ligne d'« Infos » */
+}
+
+/* Film vu : seulement son titre et la coche, sur une ligne basse. Fiche ouverte : toutes ses infos reviennent, sans que
+   le titre ni la coche bougent (mêmes marges du haut et même alignement dans les deux états) */
+.item.seen { contain-intrinsic-size: auto 45px; }
+#results .item.seen > .row.film-row { align-items: start; }
+.item.seen > .film-row > .title { grid-column: 2; align-items: flex-start; }
+.item.seen > .film-row .title > .ap { order: 1; } /* après le titre, pour ne pas le décaler à l'ouverture */
+.item.seen > .film-row .title > .marks { order: 2; }
+#results .item.seen:not(.open) > .row.film-row { grid-template-rows: auto; height: auto; padding-bottom: 8px; }
+#results .item.seen:not(.open) > .film-row > :not(.title), .item.seen:not(.open) > .film-row .title .ap, .item.seen:not(.open) > .film-row .title small { display: none; }
+.item.seen:not(.open) > .film-row .title > span:not(.marks) { min-width: 0; margin-bottom: -4px; padding-bottom: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.item.seen > .film-row .title > span:not(.marks) { transition: color .22s ease; }
+.item.seen:not(.open) > .film-row .title > span:not(.marks) { color: var(--muted); }
+@media (min-width: 861px) {
+  .item.seen > .film-row > .title { margin-top: 2px; }
+  .item.seen > .film-row > .who, .item.seen > .film-row > .year-col, .item.seen > .film-row > .cells { margin-top: calc(2px + (var(--fs-title) - var(--fs-text)) * .6); } /* sur la ligne du titre */
 }
