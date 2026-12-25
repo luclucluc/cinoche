@@ -36,14 +36,67 @@ const CINE_URL = (id) => `https://www.allocine.fr/seance/salle_gen_csalle=${id}.
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const fold = (s) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
+// Profils (avec un compte) : chacun a sa couleur, ses favoris et ses filtres ; films vus et réglages sont communs.
+// pc.profiles = [{ id: '01', name, color }]. Les clés du profil 01 gardent leur nom d'origine (pc.favMovies…),
+// celles des autres sont préfixées (pc.p02.favMovies…) : rien à convertir pour qui n'a qu'un profil.
+const PER_PROFILE = new Set(['favMovies', 'favs', 'version', 'zone', 'geo', 'radius', 'cinemas', 'cards', 'tab', 'hours', 'langs', 'genres', 'formats']);
+const PROFILE_COLORS = { // assez foncées pour porter du texte blanc
+  noir: ['Noir', '#000000'], gris: ['Gris moyen', '#6e6e6e'], rouge: ['Rouge', '#c62828'],
+  bleu: ['Bleu', '#1f5fbf'], orange: ['Orange', '#d35400'], vert: ['Vert', '#2e7d32'],
+};
+const MAX_PROFILES = 6;
+let profileId = '01'; // profil affiché
+const storeKey = (k, id = profileId) => 'pc.' + (id !== '01' && PER_PROFILE.has(k) ? `p${id}.` : '') + k;
+
 const store = {
-  get: (k, d) => { try { return JSON.parse(localStorage.getItem('pc.' + k)) ?? d; } catch { return d; } },
-  set: (k, v) => {
-    localStorage.setItem('pc.' + k, JSON.stringify(v));
+  get: (k, d, id) => { try { return JSON.parse(localStorage.getItem(storeKey(k, id))) ?? d; } catch { return d; } },
+  set: (k, v, id) => {
+    localStorage.setItem(storeKey(k, id), JSON.stringify(v));
     sync.notifyPrefsChanged(); // + envoi au compte si connecté
     if (k === 'favMovies' || k === 'seen') scheduleProfile(); // + profil partagé avec les amis, s'il existe
   },
 };
+
+function profiles() {
+  const l = store.get('profiles', null);
+  return Array.isArray(l) && l.length ? l : [{ id: '01', name: 'Profil 1', color: 'noir' }];
+}
+const profileOf = (id) => profiles().find((p) => p.id === id);
+const colorOf = (p) => (PROFILE_COLORS[p?.color] || PROFILE_COLORS.noir)[1];
+// Profil affiché : retenu par appareil (jamais synchronisé, sinon un appareil changerait la page de l'autre)
+const ACTIVE_KEY = 'pcsync.profile';
+{
+  const l = profiles(), id = localStorage.getItem(ACTIVE_KEY);
+  profileId = l.some((p) => p.id === id) ? id : l[0].id;
+}
+// Filtres et favoris enregistrés du profil affiché
+const SAVED_SETS = ['langs', 'genres', 'formats'];
+function profileState() {
+  const many = profiles().length > 1; // un seul profil : ces filtres ne vivent que dans l'adresse
+  const geo = store.get('geo', null), zone = store.get('zone', '');
+  return {
+    version: store.get('version', ''),
+    // un ancien bug enregistrait la position du curseur de distance (« 432 ») comme lieu : on la répare
+    zone: /^\d+(\.\d+)?$/.test(zone) ? (geo ? '@near' : '') : zone,
+    geo, // { lat, lon, label }
+    radius: store.get('radius', 2000),
+    cinemas: new Set(store.get('cinemas', [])),
+    cards: new Set(store.get('cards', [])),
+    favs: new Set(store.get('favs', [])),
+    favMovies: new Set(store.get('favMovies', [])), // films en favori (signet)
+    tab: many ? store.get('tab', 'all') : 'all',
+    hours: many ? store.get('hours', '0') : '0',
+    ...Object.fromEntries(SAVED_SETS.map((k) => [k, new Set(many ? store.get(k, []) : [])])),
+  };
+}
+// À partir de deux profils, chacun retient aussi sélection, heures, langues, genres et formats
+function saveFilters() {
+  if (profiles().length < 2) return;
+  const put = (k, v, def) => { if (JSON.stringify(store.get(k, def)) !== JSON.stringify(v)) store.set(k, v); };
+  put('tab', state.tab, 'all');
+  put('hours', state.hours, '0');
+  for (const k of SAVED_SETS) put(k, [...state[k]], []);
+}
 
 // ------------------------------------------------------------------ Notes
 
@@ -115,23 +168,12 @@ const visibleRatings = () => RATINGS.filter((r) => state.showRatings.has(r.key))
 const defaultSort = () => (state.sortRating && state.showRatings.has(state.sortRating) ? state.sortRating : 'copies');
 
 const state = {
-  tab: 'all',
+  ...profileState(), // favoris et filtres du profil affiché
   view: 'films',
   date: null, // 'YYYY-MM-DD' ou 'week'
-  version: store.get('version', ''),
-  hours: '0',
-  // un ancien bug enregistrait la position du curseur de distance (« 432 ») comme lieu : on la répare
-  zone: ((z) => (/^\d+(\.\d+)?$/.test(z) ? (store.get('geo', null) ? '@near' : '') : z))(store.get('zone', '')),
-  cinemas: new Set(store.get('cinemas', [])),
-  cards: new Set(store.get('cards', [])),
-  langs: new Set(),
-  genres: new Set(),
-  formats: new Set(),
   sort: 'copies', // devient defaultSort() juste après
   sortRating: store.get('sortRating', null), // note du tri par défaut (null : pas de classement par note)
   q: '',
-  favs: new Set(store.get('favs', [])),
-  favMovies: new Set(store.get('favMovies', [])), // films en favori (signet)
   onlyFavs: false, // bouton « Favoris » : n'afficher que les films en favori
   // films déjà vus : fiche conservée (le film peut quitter l'affiche), date, note perso /5
   seen: store.get('seen', {}),
@@ -140,8 +182,6 @@ const state = {
   hiddenControls: new Set(store.get('hiddenControls', []).filter((k) => k !== 'view')), // boutons de la colonne masqués (Compte → Affichage) ; Liste / Carte ne se masque plus
   showRatings: new Set(store.get('ratings', RATINGS.map((r) => r.key))), // notes affichées
   open: new Set(),
-  geo: store.get('geo', null), // { lat, lon, label } — reste dans ce navigateur
-  radius: store.get('radius', 2000),
   showOrder: store.get('showOrder', 'time'), // séances d'un film : 'time' (par horaire) ou 'cinema'
   selected: null,
 };
@@ -167,7 +207,7 @@ async function init() {
   document.body.insertAdjacentHTML('afterbegin', LOGO_SPRITE); // logos des notes, dessinés une fois pour toute la liste
   stripHover();
   addEventListener('load', stripHover); // feuilles chargées plus tard (carte)
-  applyTheme(store.get('theme', null));
+  localStorage.removeItem('pc.theme'); // ancien réglage clair / sombre
   applyTextSize(store.get('textSize', 'm'));
   // hauteurs exactes (au dixième de pixel, pas arrondies) : la colonne et les en-têtes s'accrochent pile sous l'en-tête
   const exactH = (e) => (e.borderBoxSize?.[0]?.blockSize ?? e.target.getBoundingClientRect().height) + 'px';
@@ -203,8 +243,7 @@ async function init() {
 
   const today = parisNow().date;
   state.date = 'week'; // par défaut, toute la semaine (comme paris-cine.info)
-  // Ne garder que des cinémas encore présents
-  for (const id of state.cinemas) if (!P.theaters[id]) state.cinemas.delete(id);
+  dropGoneCinemas();
 
   const count = (arr) => [...arr.reduce((m, v) => m.set(v, (m.get(v) || 0) + 1), new Map())].sort((a, b) => b[1] - a[1]).map(([v]) => v);
   const shown = new Set(P.showtimes.map((s) => s[0]));
@@ -407,6 +446,8 @@ function placeDays() {
   const days = $('#days');
   if (MOBILE.matches) { if (days.parentElement !== $('#mbar')) $('#mbar').append(days); }
   else if (days.parentElement !== $('.top')) $('.top').append(days);
+  const tabs = $('#ptabs'); // onglets des profils : en-tête sur mobile, colonne des filtres sur ordinateur
+  if (MOBILE.matches) $('.top').append(tabs); else $('.side-head').after(tabs);
 }
 
 const isActive = (key) => {
@@ -553,8 +594,8 @@ function morph(el, key, open, done) {
   const a = chip.getBoundingClientRect(), b = el.getBoundingClientRect();
   if (!b.width || !b.height) return done?.();
   const white = key === 'pdf'; // le bouton PDF est blanc : sa fenêtre aussi
-  const pill = { transformOrigin: '0 0', transform: `translate(${a.left - b.left}px, ${a.top - b.top}px) scale(${a.width / b.width}, ${a.height / b.height})`, background: getComputedStyle(chip).backgroundColor }; // part de la couleur exacte de la pastille (thème clair ou sombre)
-  const full = { transformOrigin: '0 0', transform: 'none', background: white ? '#fff' : getComputedStyle(el).getPropertyValue('--glass-solid').trim() || '#000' }; // couleur du menu (thème clair ou sombre)
+  const pill = { transformOrigin: '0 0', transform: `translate(${a.left - b.left}px, ${a.top - b.top}px) scale(${a.width / b.width}, ${a.height / b.height})`, background: getComputedStyle(chip).backgroundColor }; // part de la couleur exacte de la pastille
+  const full = { transformOrigin: '0 0', transform: 'none', background: white ? '#fff' : getComputedStyle(el).getPropertyValue('--glass-solid').trim() || '#000' }; // couleur du menu
   const opts = { duration: open ? MORPH_MS : MORPH_MS - 60, easing: open ? 'cubic-bezier(.2, .8, .2, 1)' : 'cubic-bezier(.4, 0, .2, 1)' };
   const start = !open && morphFrom ? { ...full, transform: morphFrom } : full;
   el.classList.add('no-blur'); // flou d'arrière-plan coupé pendant l'animation
@@ -787,17 +828,28 @@ function mapPlaceholderFace() {
 }
 // Rotation pilotable : beginTurn met le cube en place (vue de départ devant, nouvelle vue sur la face voisine),
 // set(p) le fait tourner (p de 0 à 1, au doigt), end(true) termine le quart de tour, end(false) le ramène.
-// Position de défilement de chaque vue (liste, carte), retrouvée quand on y revient.
+// Pages du cube : la liste de chaque profil, puis la carte (celle du profil affiché). Glisser vers la gauche avance
+// d'une page, vers la droite recule, en boucle. Avec un seul profil : liste ↔ carte, dans les deux sens.
+const here = () => ({ view: state.view, profile: profileId });
+const pageKey = (p) => `${p.view}:${p.profile}`;
+const pageIndex = (p) => { const l = profiles(); return p.view === 'map' ? l.length : l.findIndex((x) => x.id === p.profile); };
+function neighbour(dir) { // dir : sens du doigt (-1 : vers la gauche)
+  const l = profiles(), n = l.length + 1, i = (pageIndex(here()) - dir + n) % n;
+  return i === l.length ? { view: 'map', profile: profileId } : { view: 'films', profile: l[i].id };
+}
+// Pendant que le doigt tourne le cube, barres et couleur restent celles de la page de départ ; elles changent au lâcher
+let holdChrome = false;
+// Position de défilement de chaque page (listes, carte), retrouvée quand on y revient.
 // On retient l'élément en haut de l'écran et son décalage, pas seulement la hauteur de défilement : la liste
 // redessinée estime d'abord la hauteur des films hors écran, une position brute retomberait un peu à côté.
-const viewScroll = { films: { y: 0 }, map: { y: 0 } };
-function saveScroll(view = state.view) {
+const viewScroll = {}; // clé de page → position
+function saveScroll() {
   const top = ($('.top')?.getBoundingClientRect().bottom || 0) + 1;
   const item = [...document.querySelectorAll('#results .item')].find((el) => el.getBoundingClientRect().bottom > top);
-  viewScroll[view] = { y: Math.max(0, scrollY), key: item?.dataset.key, off: item ? item.getBoundingClientRect().top + Math.min(0, scrollY) : 0 }; // pas de position « élastique » négative
+  viewScroll[pageKey(here())] = { y: Math.max(0, scrollY), key: item?.dataset.key, off: item ? item.getBoundingClientRect().top + Math.min(0, scrollY) : 0 }; // pas de position « élastique » négative
 }
-function restoreScroll(view = state.view) {
-  const v = viewScroll[view];
+function restoreScroll() {
+  const v = viewScroll[pageKey(here())] || { y: 0 };
   scrollTo(0, v.y);
   const fix = () => {
     const el = v.key && document.querySelector(`#results .item[data-key="${CSS.escape(v.key)}"]`);
@@ -806,28 +858,31 @@ function restoreScroll(view = state.view) {
   fix();
   requestAnimationFrame(() => { fix(); requestAnimationFrame(fix); }); // une fois les hauteurs réelles connues
 }
-function showView(to) {
-  saveScroll();
-  state.view = to;
+function goPage(to) {
+  if (to.profile !== profileId) loadProfile(to.profile);
+  state.view = to.view;
   render();
-  restoreScroll(to);
+}
+function showPage(to) {
+  saveScroll();
+  goPage(to);
+  restoreScroll();
 }
 // dir : sens de rotation, -1 = le cube tourne vers la gauche (la face suivante arrive par la droite), 1 = vers la droite.
-// En boucle : la liste et la carte sont sur des faces opposées deux à deux, on passe de l'une à l'autre dans les deux sens.
 // Copie de chaque vue prise quand on la quitte. Si l'on y revient sans que rien n'ait été redessiné entre-temps
 // (aucun filtre, réglage…) et dans les 2 minutes, elle sert de face d'arrivée tout de suite : le cube tourne dès
 // le premier mouvement du doigt, et la vraie vue ne se prépare qu'au lâcher, pendant la fin du quart de tour
 // (que le navigateur anime de lui-même, sans à-coup). Geste annulé : rien à préparer du tout.
 const faceCache = {};
-function beginTurn(to, dir = to === 'map' ? -1 : 1) {
-  if (to === state.view || turning || reducedMotion()) return null;
-  const cached = faceCache[to];
-  delete faceCache[to];
+function beginTurn(to, dir) {
+  if (pageKey(to) === pageKey(here()) || turning || reducedMotion()) return null;
+  const cached = faceCache[pageKey(to)];
+  delete faceCache[pageKey(to)];
   const fast = cached && cached.gen === renderGen && performance.now() - cached.at < 120000 ? cached.face : null;
-  turning = true;
+  turning = holdChrome = true;
   document.documentElement.classList.add('no-bounce');
-  const toMap = to === 'map';
-  const prevView = state.view;
+  const toMap = to.view === 'map';
+  const prev = here();
   const prevScroll = scrollY;
   const res = $('#results');
   const from = snapFace();
@@ -862,7 +917,7 @@ function beginTurn(to, dir = to === 'map' ? -1 : 1) {
     // la nouvelle vue se prépare une fois le cube affiché (image suivante, après dessin) : il apparaît tout de suite
     requestAnimationFrame(() => setTimeout(() => {
       if (finished) return;
-      showView(to);
+      showPage(to);
       shown = true;
       // la carte déjà chargée a besoin d'un instant pour se redessiner : on la photographie dès qu'elle est prête
       const t0 = performance.now();
@@ -871,20 +926,21 @@ function beginTurn(to, dir = to === 'map' ? -1 : 1) {
       requestAnimationFrame(wait);
     }));
   }
-  const prepare = () => { if (!shown) { showView(to); shown = true; } }; // vue d'arrivée en copie : la vraie, au lâcher
+  const prepare = () => { if (!shown) { showPage(to); shown = true; } }; // vue d'arrivée en copie : la vraie, au lâcher
   if (firstMap) res.style.visibility = 'hidden';
   const done = (commit) => {
+    if (!commit) holdChrome = false;
     if (commit && fast) prepare();
-    if (commit && firstMap) { state.view = to; render(); scrollTo(0, 0); } // la vraie carte arrive maintenant, et se charge
+    if (commit && firstMap) { goPage(to); scrollTo(0, 0); } // la vraie carte arrive maintenant, et se charge
     if (!commit && firstMap) scrollTo(0, prevScroll); // geste annulé : la liste reprend sa place
-    if (!commit && !firstMap && shown) { state.view = prevView; render(); restoreScroll(prevView); } // geste annulé : tout reprend sa place
-    if (commit && !firstMap) restoreScroll(to); // la vraie page réapparaît : on recale sur le même élément qu'avant
+    if (!commit && !firstMap && shown) { goPage(prev); restoreScroll(); } // geste annulé : tout reprend sa place
+    if (commit && !firstMap) restoreScroll(); // la vraie page réapparaît : on recale sur le même élément qu'avant
     finished = true;
     res.style.visibility = '';
     cube.remove();
     if (!firstMap) {
-      if (commit) faceCache[prevView] = { face: from, gen: renderGen, at: performance.now() };
-      else if (fast && !shown) faceCache[to] = { face: fast, gen: cached.gen, at: cached.at }; // rien n'a changé : resservira
+      if (commit) faceCache[pageKey(prev)] = { face: from, gen: renderGen, at: performance.now() };
+      else if (fast && !shown) faceCache[pageKey(to)] = { face: fast, gen: cached.gen, at: cached.at }; // rien n'a changé : resservira
     }
     turning = false;
     document.documentElement.classList.remove('no-bounce'); // le rebond revient pour le défilement
@@ -892,6 +948,7 @@ function beginTurn(to, dir = to === 'map' ? -1 : 1) {
   return {
     set: (p) => apply(90 * Math.max(0, Math.min(1, p))),
     end: (commit, v = 0) => {
+      if (commit) { holdChrome = false; if (shown) renderChrome(); } // sinon : au rendu de la page d'arrivée
       // la fin du geste garde son élan : plus le doigt allait vite, plus le quart de tour se termine vite
       const target = commit ? 90 : 0, rest = Math.abs(target - cur);
       const speed = Math.abs(v) * 90 / innerWidth; // degrés par ms
@@ -913,10 +970,10 @@ function beginTurn(to, dir = to === 'map' ? -1 : 1) {
     },
   };
 }
-function turnView(to) {
-  if (to === state.view || turning) return;
-  const t = beginTurn(to);
-  if (!t) return showView(to);
+function turnTo(to) {
+  if (pageKey(to) === pageKey(here()) || turning) return;
+  const t = MOBILE.matches && beginTurn(to, pageIndex(to) > pageIndex(here()) ? -1 : 1);
+  if (!t) return showPage(to);
   t.end(true);
 }
 function closePop(animate = false) {
@@ -1055,7 +1112,7 @@ function bindControls() {
     $(sel).addEventListener('click', (e) => {
       const b = e.target.closest(`[data-${attr}]`);
       if (!b) return;
-      if (key === 'view' && MOBILE.matches) return turnView(b.dataset.view);
+      if (key === 'view' && MOBILE.matches) return turnTo({ view: b.dataset.view, profile: profileId });
       state[key] = b.dataset[attr];
       if (key === 'version') store.set('version', state.version);
       render();
@@ -1064,7 +1121,7 @@ function bindControls() {
   seg('#version', 'version', 'v');
   seg('#days', 'date', 'date');
 
-  // Mobile : le cube tourne en boucle — glisser vers la gauche ou la droite passe de la liste à la carte et inversement,
+  // Mobile : le cube tourne en boucle — glisser vers la gauche ou la droite passe d'un profil à l'autre, puis à la carte,
   // dans le sens du doigt (sur la carte, hors de la carte elle-même, qui se déplace au doigt).
   // Le cube suit le doigt : plus on glisse, plus il tourne ; au lâcher, il finit le quart de tour ou revient.
   {
@@ -1106,12 +1163,10 @@ function bindControls() {
       if (!g.axis) {
         if (Math.hypot(dx, dy) < 8) return;
         if (Math.abs(dy) > Math.abs(dx)) { g = null; detach(); return; } // défilement vertical : on laisse faire
-        const to = state.view === 'films' ? 'map' : 'films';
         g.axis = 'x';
-        g.to = to;
         g.dir = Math.sign(dx);
         g.x = t.clientX - g.dir; // le cube part d'ici : pas de saut des premiers pixels
-        g.turn = beginTurn(to, g.dir);
+        g.turn = beginTurn(neighbour(g.dir), g.dir);
         if (!g.turn) { g = null; detach(); return; }
       }
       if (e.cancelable) e.preventDefault();
@@ -1192,6 +1247,14 @@ function bindControls() {
     const chip = e.target.closest('.mchip');
     if (chip) { e.stopPropagation(); openPop(chip.dataset.f, chip); }
   });
+  $('#ptabs').onclick = (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    e.stopPropagation();
+    closePop();
+    if (b.hasAttribute('data-tomap')) return turnTo({ view: 'map', profile: profileId });
+    turnTo({ view: MOBILE.matches ? 'films' : state.view, profile: b.dataset.p }); // ordinateur : on reste en liste ou en carte
+  };
   placeDays();
   MOBILE.addEventListener('change', () => { closePop(); placeDays(); });
   new ResizeObserver(([e]) => document.documentElement.style.setProperty('--mbar-h', e.target.offsetHeight + 'px')).observe($('#mbar'));
@@ -1460,11 +1523,12 @@ function bindControls() {
       e.stopPropagation();
       // Cycle : rien → favori → vu → rien
       const id = mfav.dataset.id;
-      if (state.favMovies.has(id)) { state.favMovies.delete(id); markSeen(id); }
+      if (state.favMovies.has(id)) { state.favMovies.delete(id); markSeen(id); unfavElsewhere(id); }
       else if (state.seen[id]) delete state.seen[id];
       else state.favMovies.add(id);
       store.set('favMovies', [...state.favMovies]);
       store.set('seen', state.seen);
+      for (const k of Object.keys(faceCache)) delete faceCache[k]; // copies des autres pages : ce film y a peut-être changé
       // Film tout juste vu : sa ligne quitte la liste, aspirée vers le bouton « Films vus »
       const row = state.seen[id] && !state.q && $('#list').querySelector(`.item[data-key="m${CSS.escape(id)}"]`);
       if (row) {
@@ -1531,12 +1595,6 @@ function bindControls() {
 
 // Taille du texte : s, m (par défaut), l, xl — voir --fs-k dans style.css
 function applyTextSize(v) { document.documentElement.dataset.text = v || 'm'; }
-
-// Thème : 'light' (par défaut), 'dark' ou 'system' (suit le réglage de l'appareil)
-function applyTheme(pref) {
-  const dark = pref === 'system' ? matchMedia('(prefers-color-scheme: dark)').matches : pref === 'dark';
-  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-}
 
 // État partageable dans l'URL : #d=week&tab=new&view=cinemas&q=…&g=Drame,Comédie
 const LIST_PARAMS = { g: 'genres', l: 'langs', f: 'formats' };
@@ -1667,7 +1725,7 @@ function resetControl(key) {
   else { state[key].clear(); f.set?.(); }
 }
 
-let renderedView = null;
+let renderedPage = null; // page affichée par le dernier rendu
 // Menu du bas : « Réinitialiser » apparaît dès que le filtre s'écarte de sa valeur de départ (et disparaît s'il y revient)
 function syncPopReset() {
   const act = popKey && $('#pop').classList.contains('above') && $('#pop .pop-head-act');
@@ -1703,7 +1761,7 @@ function placeDayInd() {
 // favori…) et dans les 2 minutes (séances passées), on les remet au lieu de tout recalculer et reconstruire
 // (500 films, des milliers d'éléments) : le retour à la liste, au doigt sur mobile, ne s'arrête plus.
 let renderGen = 0, listHtml = '', listIsFilms = false, filmsItems = null, filmsCache = null;
-const reusableFilms = () => (filmsCache && filmsCache.gen === renderGen - 1 && performance.now() - filmsCache.at < 120000 ? filmsCache : null);
+const reusableFilms = () => (filmsCache && filmsCache.profile === profileId && filmsCache.gen === renderGen - 1 && performance.now() - filmsCache.at < 120000 ? filmsCache : null);
 // Hauteur réelle de chaque film déjà affiché, retenue quand la liste est remplacée. Les films hors écran ne sont pas
 // mis en page (content-visibility) : sans elle, ceux au-dessus de l'écran comptent une hauteur estimée (74 px) et,
 // en remontant après un retour de la carte, prennent leur vraie hauteur un à un : la liste bougeait sous le doigt
@@ -1729,7 +1787,7 @@ function setList(joined, films, items) {
     if (!films && listIsFilms) {
       const frag = document.createDocumentFragment();
       frag.append(...list.childNodes);
-      filmsCache = { html: listHtml, frag, items: filmsItems, gen: renderGen, at: performance.now() };
+      filmsCache = { html: listHtml, frag, items: filmsItems, profile: renderedPage?.profile, gen: renderGen, at: performance.now() };
     }
     list.innerHTML = joined;
   }
@@ -1737,22 +1795,36 @@ function setList(joined, films, items) {
   listHtml = joined;
   listIsFilms = films;
 }
+// Barres autour de la liste : jours, pastilles, favoris, onglets et couleur du profil
+function renderChrome() {
+  for (const b of $('#days').children) b.classList.toggle('on', b.dataset.date === state.date);
+  placeDayInd();
+  renderMChips();
+  updateFavBtn();
+  paintProfile();
+  // Jour choisi visible dans la bande des jours : défilement horizontal de la bande seulement
+  // (scrollIntoView faisait aussi remonter la page sur iPhone, la bande étant dans l'en-tête fixe)
+  const dayOn = $('#days .on'), days = $('#days');
+  if (dayOn) {
+    const l = dayOn.offsetLeft - days.offsetLeft, r = l + dayOn.offsetWidth;
+    if (l < days.scrollLeft) days.scrollLeft = l;
+    else if (r > days.scrollLeft + days.clientWidth) days.scrollLeft = r - days.clientWidth;
+  }
+}
 function render() {
   renderGen++;
   syncPopReset();
   // Passage Liste ↔ Carte : court fondu des résultats
-  if (renderedView && renderedView !== state.view && !reducedMotion() && !turning) { // le cube gère lui-même la transition
+  if (renderedPage && pageKey(renderedPage) !== pageKey(here()) && !reducedMotion() && !turning) { // le cube gère lui-même la transition
     $('#results').animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: 'ease-out' });
   }
-  renderedView = state.view;
+  saveFilters();
   applyControls();
   renderHoursFilter();
   // états visuels des contrôles
   for (const b of $('#view').children) b.classList.toggle('on', b.dataset.view === state.view);
   for (const b of $('#version').children) b.classList.toggle('on', b.dataset.v === state.version);
-  for (const b of $('#days').children) b.classList.toggle('on', b.dataset.date === state.date);
-  placeDayInd();
-  renderMChips();
+  if (!holdChrome) renderChrome();
   for (const c of document.querySelectorAll('.sidebar .chip')) {
     // mêmes termes que les pastilles du mobile (« 2 km », « Tous cinémas »…), sans pictos ; Lieu : « Distance », puis « Distance 3 km ».
     // Le nom du filtre en info-bulle
@@ -1765,21 +1837,12 @@ function render() {
   }
   if (RATINGS.some((r) => r.key === state.sort) && !state.showRatings.has(state.sort)) state.sort = defaultSort();
   const isMap = state.view === 'map';
-  updateFavBtn();
   $('#empty').textContent = state.onlyFavs && !state.favMovies.size ? 'Aucun favori pour l’instant : cliquez sur le signet d’un film pour l’ajouter.' : 'Aucune séance ne correspond à ces filtres.';
   $('#mapBox').hidden = !isMap;
   $('#results').classList.toggle('map-mode', isMap);
   window.syncMapCut?.();
   document.documentElement.style.setProperty('--ncells', visibleRatings().length);
   setStatus(''); // rien au-dessus de la carte
-  // Jour choisi visible dans la bande des jours : défilement horizontal de la bande seulement
-  // (scrollIntoView faisait aussi remonter la page sur iPhone, la bande étant dans l'en-tête fixe)
-  const dayOn = $('#days .on'), days = $('#days');
-  if (dayOn) {
-    const l = dayOn.offsetLeft - days.offsetLeft, r = l + dayOn.offsetWidth;
-    if (l < days.scrollLeft) days.scrollLeft = l;
-    else if (r > days.scrollLeft + days.clientWidth) days.scrollLeft = r - days.clientWidth;
-  }
   writeHash();
 
   const shows = filteredShows();
@@ -1810,6 +1873,7 @@ function render() {
   html.push(off);
   if (off) $('#empty').hidden = true; // « Pas à l'affiche » suffit
   setList(html.join(''), films, items);
+  renderedPage = here();
   // Un seul résultat de recherche → on l'ouvre directement
   const only = $('#list').querySelectorAll('.item:not(.off)');
   if (state.q && only.length === 1) only[0].classList.add('open');
@@ -2376,6 +2440,14 @@ function markSeen(id) {
     allocineId: m.allocineId || m.id, at: parisNow().date, rating: null,
   };
 }
+// Les films vus sont communs : un film vu quitte les favoris de tous les profils
+function unfavElsewhere(id) {
+  for (const p of profiles()) {
+    if (p.id === profileId) continue;
+    const l = store.get('favMovies', [], p.id);
+    if (l.includes(id)) store.set('favMovies', l.filter((x) => x !== id), p.id);
+  }
+}
 const saveSeen = () => { store.set('seen', state.seen); updateSeenBtn(); };
 
 // Effet « génie » (fenêtre réduite dans le Dock sur Mac). La ligne du film est découpée en fines bandes horizontales.
@@ -2772,8 +2844,7 @@ function people() {
 }
 
 function renderPrefs() {
-  const pref = store.get('theme', null) || 'light';
-  for (const b of $('#themeSeg').children) b.classList.toggle('on', b.dataset.theme === pref);
+  renderProfiles();
   for (const b of $('#textSeg').children) b.classList.toggle('on', b.dataset.text === store.get('textSize', 'm'));
   for (const b of $('#orderSeg').children) b.classList.toggle('on', b.dataset.order === state.showOrder);
 
@@ -2801,6 +2872,94 @@ function renderPrefs() {
   $('#chainList').innerHTML = CHAINS.map(
     (c) => `<label class="pop-opt"><input type="checkbox" value="${c.id}" ${state.hiddenChains.has(c.id) ? 'checked' : ''} /><span>${esc(c.label)}</span><small>${count(c.id)} salles</small></label>`
   ).join('');
+}
+
+// ------------------------------------------------------------------ Profils
+
+function dropGoneCinemas() { // ne garder que des cinémas encore présents
+  for (const id of state.cinemas) if (!P.theaters[id]) state.cinemas.delete(id);
+}
+// Jour, tri, « Favoris » et fiches dépliées de chaque profil, le temps de la visite
+const visits = new Map();
+function loadProfile(id) {
+  visits.set(profileId, { date: state.date, sort: state.sort, onlyFavs: state.onlyFavs, open: state.open });
+  profileId = id;
+  localStorage.setItem(ACTIVE_KEY, id);
+  Object.assign(state, profileState(), { sort: defaultSort(), date: 'week', onlyFavs: false, open: new Set(), selected: null }, visits.get(id));
+  dropGoneCinemas();
+  for (const k of state.hiddenControls) if (FILTERS[k] && isActive(k)) resetControl(k); // pas de filtre actif invisible
+}
+// Couleur du profil sur les boutons noirs, et onglets (à partir de deux profils)
+function paintProfile() {
+  const list = profiles(), color = colorOf(profileOf(profileId));
+  document.documentElement.style.setProperty('--key', color);
+  $('meta[name="theme-color"]').content = color;
+  const tabs = $('#ptabs');
+  tabs.hidden = list.length < 2;
+  const map = state.view === 'map' && MOBILE.matches;
+  tabs.innerHTML = tabs.hidden ? '' : list.map((p) => {
+    const on = p.id === profileId && !map;
+    return `<button type="button" data-p="${p.id}"${on ? ' class="on" aria-current="page"' : ''}><i class="prof-dot" style="--c:${colorOf(p)}"></i>${esc(p.name)}</button>`;
+  }).join('') + `<button type="button" data-tomap${map ? ' class="on" aria-current="page"' : ''}>Carte</button>`;
+  const on = tabs.querySelector('.on');
+  if (on) tabs.scrollLeft = on.offsetLeft - tabs.offsetLeft - (tabs.clientWidth - on.offsetWidth) / 2;
+}
+
+const canAddProfile = () => hasAccount() && profiles().length < MAX_PROFILES && store.get('profileSeq', 1) < 99;
+function profilesHtml() {
+  const list = profiles();
+  if (!hasAccount() && list.length < 2) return '<p class="hint">Avec un compte synchronisé, vous pouvez créer plusieurs profils, chacun avec sa couleur, ses favoris et ses filtres. Créez d’abord un compte ci-dessus.</p>';
+  return `<p class="hint">Chaque profil a sa page, avec sa couleur, ses favoris et ses filtres. Les films vus sont communs à tous.${list.length > 1 ? '<span class="touch-only"> Glissez sur le côté pour passer de l’un à l’autre.</span>' : ''}</p>
+    <ul class="prof-list">${list.map((p) => `<li class="prof-row" data-id="${p.id}">
+      <input value="${esc(p.name)}" maxlength="20" aria-label="Nom du profil" autocomplete="off" />
+      <div class="prof-colors" role="group" aria-label="Couleur">${Object.entries(PROFILE_COLORS).map(([k, [label, c]]) => `<button type="button" data-color="${k}" style="--c:${c}" title="${label}" aria-label="${label}" aria-pressed="${p.color === k}"${p.color === k ? ' class="on"' : ''}></button>`).join('')}</div>
+      ${list.length > 1 ? '<button type="button" class="link" data-prof="del">Supprimer</button>' : ''}</li>`).join('')}</ul>
+    ${canAddProfile() ? '<div class="btns"><button type="button" class="btn" data-prof="add">Ajouter un profil</button></div>' : ''}`;
+}
+let profHtml = '';
+function renderProfiles() {
+  const html = profilesHtml();
+  if (html !== profHtml) $('#profBody').innerHTML = profHtml = html; // inchangé : on ne coupe pas une saisie en cours
+}
+function saveProfiles(list) {
+  store.set('profiles', list);
+  scheduleProfile(); // nom et couleur sont visibles par les amis
+}
+function bindProfiles() {
+  const box = $('#profBody');
+  const edit = (id, patch) => saveProfiles(profiles().map((p) => (p.id === id ? { ...p, ...patch } : p)));
+  box.addEventListener('change', (e) => {
+    const row = e.target.closest('.prof-row');
+    if (!row) return;
+    const name = e.target.value.trim() || profileOf(row.dataset.id).name;
+    e.target.value = name;
+    edit(row.dataset.id, { name });
+    profHtml = profilesHtml(); // la page est déjà à jour ; la redessiner ferait perdre le clic qui a quitté le champ
+    paintProfile();
+  });
+  box.addEventListener('click', (e) => {
+    const row = e.target.closest('.prof-row'), color = e.target.closest('[data-color]'), act = e.target.closest('[data-prof]')?.dataset.prof;
+    if (color) edit(row.dataset.id, { color: color.dataset.color });
+    else if (act === 'add') {
+      if (!canAddProfile()) return;
+      const list = profiles(), used = new Set(list.map((p) => p.color));
+      // numéro jamais réutilisé : il désigne aussi les 2 caractères du lien d'ami (pc.profile.codes)
+      const n = Math.max(store.get('profileSeq', 1), ...list.map((p) => +p.id)) + 1;
+      store.set('profileSeq', n);
+      saveProfiles([...list, { id: String(n).padStart(2, '0'), name: `Profil ${n}`, color: Object.keys(PROFILE_COLORS).find((c) => !used.has(c)) || 'noir' }]);
+    } else if (act === 'del') {
+      const id = row.dataset.id;
+      if (!confirm(`Supprimer le profil « ${profileOf(id).name} », ses favoris et ses filtres ?\nLes films vus sont conservés.`)) return;
+      const rest = profiles().filter((p) => p.id !== id);
+      if (id === profileId) loadProfile(rest[0].id);
+      visits.delete(id);
+      for (const k of PER_PROFILE) localStorage.removeItem(storeKey(k, id));
+      saveProfiles(rest);
+    } else return;
+    renderProfiles();
+    render();
+    if (act === 'add') box.querySelector('.prof-row:last-child input').select();
+  });
 }
 
 function savePrefsAndRender() {
@@ -2834,7 +2993,10 @@ function replaceLocalPrefs(prefs) {
 // Chacun peut publier un profil en lecture seule (pseudo, favoris, films vus et notes) sous un lien
 // aléatoire. Ouvrir le lien d'un ami (#follow=…) propose de le suivre ; en acceptant, on publie aussi
 // son propre profil et l'ami nous suit en retour (suivi réciproque). Nécessite un compte synchronisé.
-// pc.profile = { name, share } (mon profil) · pc.following = [{ share, name }] (personnes suivies)
+// pc.profile = { name, share, shared, codes } (mon pseudo, mon code, numéros des profils partagés, 2 caractères de chacun)
+// pc.following = [{ share, name }] (personnes suivies)
+// Un lien = le code du compte (8 caractères, 16 pour les anciens) + 2 caractères (chiffres ou lettres) tirés au hasard pour le profil choisi. Seuls les profils partagés sont publiés.
+// Les liens d'avant les profils n'ont pas ces 2 caractères : ils désignent le profil 01.
 const friendsApi = async (path, method = 'GET', body) => {
   const res = await fetch(`${SYNC.endpoint}${path}`, { method, headers: body ? { 'Content-Type': 'application/json' } : undefined, body: body ? JSON.stringify(body) : undefined });
   if (res.status === 404) return null;
@@ -2843,18 +3005,41 @@ const friendsApi = async (path, method = 'GET', body) => {
 };
 const hasAccount = () => sync.syncMode() === 'account' && !!sync.syncState().key;
 const followLink = (share) => `${location.origin}${location.pathname}#follow=${share}`;
+const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // sans 0/O, 1/I/L, comme les clés
+// Caractères du profil, gardés même s'il est supprimé : un ancien lien n'ouvre jamais un autre profil
+function withCodes(prof) {
+  const codes = { ...prof.codes }, taken = new Set(Object.values(codes));
+  for (const id of sharedIds(prof)) {
+    while (!codes[id]) {
+      const c = [...crypto.getRandomValues(new Uint8Array(2))].map((b) => CODE_CHARS[b % CODE_CHARS.length]).join('');
+      if (!taken.has(c)) { codes[id] = c; taken.add(c); }
+    }
+  }
+  return { ...prof, codes };
+}
+const shareOf = (prof, id) => prof.share + (prof.codes?.[id] || '');
+// Déjà suivi ? (pub : fiche du lien `share` ; un lien sans ces caractères et celui du profil 01 mènent au même profil)
+const follows = (list, share, pub) => {
+  const base = share.slice(0, share.length >= 16 ? 16 : 8), p = pub?.profile;
+  return list.some((f) => f.share === share || (p && (f.share === base + p.code || (p.main && f.share === base))));
+};
+const sharedIds = (prof = store.get('profile', null)) => (prof ? profiles().map((p) => p.id).filter((id) => (prof.shared || ['01']).includes(id)) : []);
+let sharePick = null; // profil choisi dans le panneau Amis (par défaut : celui affiché)
+const pickedProfile = () => profileOf(sharePick) || profileOf(profileId);
+const friendLabel = (pub) => [pub.name, pub.profile?.name].filter(Boolean).join(' · ');
 let friendsCache = new Map(); // lien → profil chargé (ou null si retiré)
 let invite = FOLLOW_SHARE ? { share: FOLLOW_SHARE } : null; // invitation reçue, en attente de réponse
+let friendQr = null; // QR code affiché : { link, svg }
 let friendsMsg = '';
 let friendsOk = ''; // message de réussite (invitation acceptée…)
 const friendOpen = new Set(); // fiches d'amis dépliées (gardées d'un rendu à l'autre)
 
 // Infos des films en favori (gardées même quand le film quitte l'affiche)
-function favEntries() {
+function favEntries(profile) {
   const info = store.get('favInfo', {});
   let changed = false;
   const out = [];
-  for (const id of state.favMovies) {
+  for (const id of store.get('favMovies', [], profile)) {
     const m = P.movies[id] || offMovies.get(id) || state.seen[id];
     if (m) {
       const e = { id, title: m.title, year: m.year || null, directors: (m.directors || []).slice(0, 2), poster: m.poster || null };
@@ -2872,10 +3057,16 @@ function scheduleProfile() {
   if (store.get('profile', null) && hasAccount()) profileTimer = setTimeout(() => publishProfile().catch(() => {}), 3000);
 }
 async function publishProfile() {
-  const prof = store.get('profile', null);
+  let prof = store.get('profile', null);
   if (!prof || !hasAccount()) return null;
-  const { share } = await friendsApi(`/profile/${sync.syncState().key}`, 'PUT', { name: prof.name, favs: favEntries(), seen: state.seen });
-  if (share !== prof.share) store.set('profile', { ...prof, share });
+  if (sharedIds(prof).some((id) => !prof.codes?.[id])) store.set('profile', (prof = withCodes(prof)));
+  const ids = sharedIds(prof), many = profiles().length > 1;
+  const pub = Object.fromEntries(ids.map((id) => {
+    const p = profileOf(id);
+    return [prof.codes[id], { name: many ? p.name : '', color: p.color, favs: favEntries(id) }]; // un seul profil : le pseudo suffit
+  }));
+  const { share } = await friendsApi(`/profile/${sync.syncState().key}`, 'PUT', { name: prof.name, seen: state.seen, profiles: pub, main: ids.includes('01') ? prof.codes['01'] : null });
+  if (share !== prof.share) store.set('profile', { ...store.get('profile', prof), share });
   return share;
 }
 
@@ -2910,7 +3101,7 @@ async function checkFollowers() {
     for (const share of me.followers) {
       if (following.some((f) => f.share === share)) continue;
       const pub = await friendsApi(`/u/${share}`).catch(() => null);
-      if (pub) { following.push({ share, name: pub.name }); friendsCache.set(share, pub); added.push(pub.name); }
+      if (pub && !follows(following, share, pub)) { following.push({ share, name: friendLabel(pub) }); friendsCache.set(share, pub); added.push(pub.name); }
     }
     if (!added.length) return;
     store.set('following', following);
@@ -2922,6 +3113,7 @@ async function checkFollowers() {
 
 function openFriends() {
   closePop();
+  sharePick = friendQr = null;
   renderFriends();
   showPanel($('#friendsPanel'), $('#friendsOverlay'));
   $('#friendsClose').focus({ preventScroll: true });
@@ -2934,7 +3126,7 @@ async function loadFriends() {
   await Promise.all(shares.map(async (share) => {
     try { friendsCache.set(share, await friendsApi(`/u/${share}`)); } catch { /* garde l'ancienne version */ }
   }));
-  if (invite) invite.name = friendsCache.get(invite.share)?.name;
+  if (invite && friendsCache.get(invite.share)) invite.name = friendLabel(friendsCache.get(invite.share));
   if (!$('#friendsPanel').hidden) renderFriends();
 }
 
@@ -2954,6 +3146,15 @@ function renderFriends() {
   const prof = store.get('profile', null);
   const following = store.get('following', []);
   const askName = (id) => `<label class="friend-name">Votre pseudo<input id="${id}" maxlength="40" placeholder="Ex. Camille" autocomplete="nickname" /></label>`;
+  const many = profiles().length > 1;
+  const pick = pickedProfile();
+  const picker = !many ? '' : `<p class="hint">Profil à partager :</p><div class="share-pick" role="group" aria-label="Profil à partager">${profiles().map((p) =>
+    `<button type="button" data-f="pick" data-id="${p.id}" aria-pressed="${p.id === pick.id}"${p.id === pick.id ? ' class="on"' : ''}><i class="prof-dot" style="--c:${colorOf(p)}"></i>${esc(p.name)}</button>`).join('')}</div>`;
+  // QR code du lien, à faire scanner par un ami à côté de soi ; il reste affiché si le panneau se redessine
+  const link = prof?.share ? followLink(shareOf(prof, pick.id)) : null;
+  const qrOn = !!link && friendQr?.link === link;
+  const qrButton = link ? `<button class="btn" data-f="qr" aria-expanded="${qrOn}">${qrOn ? 'Masquer le QR code' : 'QR code'}</button>` : '';
+  const qrBox = qrOn ? `<div class="friend-qr">${friendQr.svg}<p class="hint">Votre ami le scanne avec l’appareil photo de son téléphone, puis accepte l’invitation.</p></div>` : '';
   let html = '';
   // Messages en tête du panneau : visibles sans faire défiler
   if (friendsOk) html += `<p class="friends-note ok">${esc(friendsOk)}</p>`;
@@ -2963,13 +3164,13 @@ function renderFriends() {
   if (invite) {
     const pub = friendsCache.get(invite.share);
     if (friendsCache.has(invite.share) && !pub) html += `<section class="friend-invite"><p>Ce lien d’invitation n’est plus valable.</p><div class="btns"><button class="btn" data-f="dismiss">Fermer</button></div></section>`;
-    else if (following.some((f) => f.share === invite.share)) html += `<section class="friend-invite"><p>Vous suivez déjà <b>${esc(pub?.name || '')}</b>.</p><div class="btns"><button class="btn" data-f="dismiss">OK</button></div></section>`;
+    else if (follows(following, invite.share, pub)) html += `<section class="friend-invite"><p>Vous suivez déjà <b>${esc(pub ? friendLabel(pub) : '')}</b>.</p><div class="btns"><button class="btn" data-f="dismiss">OK</button></div></section>`;
     else {
       const who = pub ? `<b>${esc(pub.name)}</b>` : 'Quelqu’un';
       html += `<section class="friend-invite">
-        <p>${who} vous invite à suivre son profil : ses films favoris et ses films vus, avec ses notes.</p>
+        <p>${who} vous invite à suivre son profil${pub?.profile?.name ? ` « ${esc(pub.profile.name)} »` : ''} : ses films favoris et ses films vus, avec ses notes.</p>
         <p class="hint">En acceptant, vous partagez aussi les vôtres avec ${pub ? esc(pub.name) : 'cette personne'}${hasAccount() ? '' : ' (un compte synchronisé est créé pour cela, sans e-mail ni mot de passe)'}.</p>
-        ${prof ? '' : askName('friendName')}
+        ${picker}${prof ? '' : askName('friendName')}
         <div class="btns"><button class="btn primary" data-f="accept">Suivre et partager mon profil</button><button class="btn" data-f="dismiss">Refuser</button></div>
       </section>`;
     }
@@ -2981,17 +3182,25 @@ function renderFriends() {
     html += '<p class="hint">Votre profil sera créé en acceptant l’invitation ci-dessus.</p>';
   } else if (!hasAccount()) {
     html += `<p class="hint">Pour inviter des amis, il faut un compte synchronisé (sans e-mail ni mot de passe) : il garde votre profil en ligne.</p>
-      ${askName('friendName')}
+      ${picker}${askName('friendName')}
       <div class="btns"><button class="btn" data-f="create">Créer mon compte et mon lien d’invitation</button></div>`;
   } else if (!prof) {
     html += `<p class="hint">Choisissez un pseudo : vos amis le verront avec vos favoris et vos films vus.</p>
-      ${askName('friendName')}
+      ${picker}${askName('friendName')}
       <div class="btns"><button class="btn" data-f="create">Créer mon lien d’invitation</button></div>`;
+  } else if (many) {
+    const on = !!prof.share && sharedIds(prof).includes(pick.id);
+    html += `<p>Votre pseudo : <b>${esc(prof.name)}</b>. Vos amis voient les favoris du profil partagé et vos films vus.</p>
+      ${picker}
+      ${on ? `<p class="hint">Envoyez ce lien aux personnes de votre choix : en l’ouvrant, elles pourront suivre ce profil et vous les suivrez en retour.</p>
+      <input class="friend-link" readonly aria-label="Lien d’invitation" value="${esc(followLink(shareOf(prof, pick.id)))}" />
+      <div class="btns"><button class="btn" data-f="send">Envoyer le lien</button>${qrButton}<button class="btn" data-f="unshare">Ne plus partager ce profil</button></div>${qrBox}`
+      : `<p class="hint">Ce profil n’est pas partagé.</p><div class="btns"><button class="btn" data-f="create">Partager ce profil</button></div>`}`;
   } else {
     html += `<p>Partagé sous le nom <b>${esc(prof.name)}</b>.</p>
       <p class="hint">Envoyez ce lien aux personnes de votre choix : en l’ouvrant, elles pourront vous suivre et vous les suivrez en retour.</p>
-      ${prof.share ? `<input class="friend-link" readonly value="${esc(followLink(prof.share))}" />` : ''}
-      <div class="btns"><button class="btn" data-f="send"${prof.share ? '' : ' disabled'}>Envoyer le lien</button><button class="btn" data-f="stop">Arrêter le partage</button></div>`;
+      ${prof.share ? `<input class="friend-link" readonly value="${esc(followLink(shareOf(prof, pick.id)))}" />` : ''}
+      <div class="btns"><button class="btn" data-f="send"${prof.share ? '' : ' disabled'}>Envoyer le lien</button>${qrButton}<button class="btn" data-f="stop">Arrêter le partage</button></div>${qrBox}`;
   }
   html += '</section>';
 
@@ -3004,7 +3213,7 @@ function renderFriends() {
     const seen = pub ? Object.entries(pub.seen || {}).map(([id, s]) => ({ id, ...s })).sort((a, b) => String(b.at).localeCompare(String(a.at))) : [];
     const favs = pub?.favs || [];
     return `<details class="friend" data-share="${f.share}"${friendOpen.has(f.share) ? ' open' : ''}>
-      <summary><b>${esc(pub?.name || f.name)}</b><small>${gone ? 'a retiré son profil' : pub ? `${favs.length} favori${favs.length > 1 ? 's' : ''} · ${seen.length} vu${seen.length > 1 ? 's' : ''}` : 'chargement…'}</small></summary>
+      <summary>${pub?.profile?.name ? `<i class="prof-dot" style="--c:${colorOf(pub.profile)}"></i>` : ''}<b>${esc(pub ? friendLabel(pub) : f.name)}</b><small>${gone ? 'n’est plus partagé' : pub ? `${favs.length} favori${favs.length > 1 ? 's' : ''} · ${seen.length} vu${seen.length > 1 ? 's' : ''}` : 'chargement…'}</small></summary>
       ${pub ? `<h4>Favoris</h4>${friendFilms(favs, 'fav')}<h4>Films vus</h4>${friendFilms(seen, 'seen')}` : ''}
       <div class="btns"><button class="btn" data-f="unfollow">Ne plus suivre</button></div>
     </details>`;
@@ -3022,20 +3231,24 @@ async function onFriendsClick(e) {
   const name = nameInput?.value.trim();
   try {
     if (act === 'dismiss') { invite = null; }
+    else if (act === 'pick') { sharePick = b.dataset.id; }
     else if (act === 'create' || act === 'accept') {
       if (!store.get('profile', null)) {
         if (!name) { friendsMsg = 'Choisissez un pseudo.'; nameInput?.focus(); return renderFriends(); }
         if (!hasAccount()) await sync.createAccount();
-        store.set('profile', { name });
+        if (!hasAccount()) throw new Error('compte non créé');
+        store.set('profile', { name, shared: [] });
       }
       b.disabled = true;
+      const pick = pickedProfile().id, me = store.get('profile', null), before = sharedIds(me);
+      if (!before.includes(pick)) store.set('profile', { ...me, shared: [...before, pick] });
       const mine = await publishProfile();
       if (!mine) throw new Error('profil non publié'); // jamais en silence : message d'erreur
       if (act === 'accept' && mine) {
-        await friendsApi(`/u/${invite.share}/follow`, 'POST', { from: mine }); // l'ami nous suivra en retour
+        await friendsApi(`/u/${invite.share}/follow`, 'POST', { from: shareOf(store.get('profile', null), pick) }); // l'ami nous suivra en retour
         const following = store.get('following', []);
-        const who = invite.name || friendsCache.get(invite.share)?.name || 'Ami';
-        if (!following.some((f) => f.share === invite.share)) following.push({ share: invite.share, name: who });
+        const who = invite.name || 'Ami';
+        if (!follows(following, invite.share, friendsCache.get(invite.share))) following.push({ share: invite.share, name: who });
         store.set('following', following);
         friendOpen.add(invite.share); // sa fiche s'affiche dépliée
         friendsOk = `Vous suivez maintenant ${who}. ${who} vous verra aussi dans ses amis à sa prochaine visite.`;
@@ -3044,10 +3257,26 @@ async function onFriendsClick(e) {
         friendsOk = 'Votre lien d’invitation est prêt : envoyez-le à vos amis.';
       }
     } else if (act === 'send') {
-      const link = followLink(store.get('profile', null).share);
+      const link = followLink(shareOf(store.get('profile', null), pickedProfile().id));
       const text = 'Suis-moi sur Cinoche : mes films favoris et mes films vus.';
       if (navigator.share) { try { await navigator.share({ title: 'Cinoche', text, url: link }); } catch { /* annulé */ } }
       else { await navigator.clipboard.writeText(link); b.textContent = 'Lien copié ✓'; return setTimeout(renderFriends, 1500); }
+    } else if (act === 'qr') {
+      const link = followLink(shareOf(store.get('profile', null), pickedProfile().id));
+      friendQr = friendQr?.link === link ? null : { link, svg: await sync.qrSvg(link) };
+      renderFriends();
+      $('.friend-qr')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      return;
+    } else if (act === 'unshare') {
+      const me = store.get('profile', null), pick = pickedProfile(), left = sharedIds(me).filter((id) => id !== pick.id);
+      if (!confirm(`Ne plus partager « ${pick.name} » ? Son lien ne fonctionnera plus.`)) return;
+      if (left.length) {
+        store.set('profile', { ...me, shared: left });
+        try { await publishProfile(); } catch (err) { store.set('profile', me); throw err; } // toujours en ligne : on ne dit pas le contraire
+      } else {
+        await friendsApi(`/profile/${sync.syncState().key}`, 'DELETE');
+        store.set('profile', null);
+      }
     } else if (act === 'stop') {
       if (!confirm('Arrêter le partage ? Votre lien ne fonctionnera plus et vos amis ne verront plus vos films.')) return;
       await friendsApi(`/profile/${sync.syncState().key}`, 'DELETE');
@@ -3141,19 +3370,19 @@ function renderSync(st = sync.syncState()) {
         <span>${st.busy ? 'Synchronisation…' : st.error ? 'Synchronisation à refaire' : 'Synchronisé avec les données les plus récentes'}${when && !st.busy ? `<small>${esc(when)}</small>` : ''}</span></div>
       <p class="hint">Vos préférences (y compris votre position enregistrée) suivent sur tous les appareils où vous utilisez cette clé.</p>
       <div class="sync-key"><code>${esc(sync.formatKey(st.key))}</code></div>
-      <p class="hint"><b>Gardez cette clé</b> : c’est le seul moyen de retrouver vos préférences. Pour ajouter un appareil, ouvrez-y le lien ou scannez le QR code.</p>
-      <div class="btns"><button class="btn" data-sync="copy-key">Copier la clé</button><button class="btn" data-sync="copy-link">Copier le lien</button><button class="btn" data-sync="qr">QR code</button></div>
-      <div class="sync-qr" id="syncQr" hidden></div>
+      <p class="hint"><b>Gardez cette clé</b> : c’est le seul moyen de retrouver vos préférences. Pour ajouter un appareil, copiez-la et collez-la dans Compte sur cet appareil, ou ouvrez-y le lien.</p>
+      <div class="btns"><button class="btn" data-sync="copy-key">Copier la clé</button><button class="btn" data-sync="copy-link">Copier le lien</button></div>
       <div class="btns"><button class="btn" data-sync="leave">Quitter sur ce navigateur</button><button class="btn" data-sync="delete">Supprimer le compte</button></div>`;
   } else {
     html = `<p class="hint">Sans e-mail ni mot de passe : une <b>clé secrète</b> donne accès à vos préférences sur tous vos navigateurs et appareils. <a href="confidentialite.html">Données et confidentialité</a></p>
       <div class="btns"><button class="btn" data-sync="create"${st.busy ? ' disabled' : ''}>${st.busy ? 'Création…' : 'Créer un compte'}</button></div>
-      <form class="sync-form" id="syncJoin"><input id="syncKeyInput" placeholder="J’ai déjà une clé : XXXX-XXXX-…" autocomplete="off" spellcheck="false" />
+      <form class="sync-form" id="syncJoin"><input id="syncKeyInput" placeholder="J’ai déjà une clé : XXXX-XXXX" autocomplete="off" spellcheck="false" />
       <button class="btn" type="submit">Utiliser</button></form>`;
   }
   box.innerHTML = html + (st.error ? `<p class="hint sync-error">${esc(st.error)}</p>` : '');
   // avec un compte, les préférences sont aussi en ligne : la phrase serait fausse, et « Tout effacer » ne viderait que ce navigateur
   $('#prefs').classList.toggle('has-account', st.mode === 'account' && !!st.key);
+  renderProfiles();
 }
 
 function bindSync() {
@@ -3175,13 +3404,6 @@ function bindSync() {
       case 'create': sync.createAccount(); break;
       case 'copy-key': await navigator.clipboard?.writeText(sync.formatKey(st.key)).catch(() => {}); flash('Clé copiée'); break;
       case 'copy-link': await navigator.clipboard?.writeText(sync.shareLink()).catch(() => {}); flash('Lien copié'); break;
-      case 'qr': {
-        const box = $('#syncQr');
-        if (!box.hidden) { box.hidden = true; break; }
-        box.innerHTML = await sync.qrSvg(sync.shareLink()).catch(() => '<p class="hint">QR code indisponible.</p>');
-        box.hidden = false;
-        break;
-      }
       case 'now': sync.syncNow(); break;
       case 'leave':
         if (confirm('Quitter le compte sur ce navigateur ?\nVos préférences restent ici et en ligne ; gardez votre clé pour vous reconnecter.')) sync.leave();
@@ -3206,6 +3428,7 @@ function setPrefsTab(name) {
 }
 
 function bindPrefs() {
+  bindProfiles();
   bindSync();
   $('#prefsTabs').onclick = (e) => {
     const b = e.target.closest('[data-ptab]');
@@ -3219,14 +3442,6 @@ function bindPrefs() {
   document.addEventListener('click', (e) => { if (e.target.closest('[data-open-prefs]')) openPrefs(); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#prefs').hidden) closePrefs(); });
 
-  $('#themeSeg').onclick = (e) => {
-    const b = e.target.closest('[data-theme]');
-    if (!b) return;
-    store.set('theme', b.dataset.theme);
-    applyTheme(b.dataset.theme);
-    renderPrefs();
-    if (state.view === 'map') render();
-  };
   $('#textSeg').onclick = (e) => {
     const b = e.target.closest('[data-text]');
     if (!b) return;
@@ -3243,7 +3458,6 @@ function bindPrefs() {
     renderPrefs();
     for (const li of $('#list').querySelectorAll('.item.open')) fillDetail(li);
   };
-  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => applyTheme(store.get('theme', null)));
 
   // Personnes masquées : autocomplétion
   const input = $('#personInput'), list = $('#personList');
@@ -3426,7 +3640,7 @@ function bindPrefs() {
   };
 
   $('#forget').onclick = () => {
-    if (!confirm('Effacer toutes les préférences enregistrées dans ce navigateur (thème, favoris, masquages, position…) ?')) return;
+    if (!confirm('Effacer toutes les préférences enregistrées dans ce navigateur (favoris, masquages, position…) ?')) return;
     // efface ce navigateur (préférences + connexion au compte) ; les données du compte en ligne restent intactes
     Object.keys(localStorage).filter((k) => k.startsWith('pc.') || k.startsWith('pcsync.')).forEach((k) => localStorage.removeItem(k));
     location.href = location.pathname;

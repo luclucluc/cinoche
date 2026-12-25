@@ -1,5 +1,5 @@
 // Logos des sources de notes (en-tête des colonnes). Dessinés en « currentColor » :
-// ils prennent la couleur du texte (thème clair / sombre, survol, tri actif).
+// ils prennent la couleur du texte (survol, tri actif).
 
 export const LOGOS = {
   // Allociné presse : billet en contour

@@ -29,7 +29,6 @@ Aucune dépendance npm : il faut seulement Node ≥ 20.
 ## Préférences (sans compte)
 
 Le pictogramme en haut à droite ouvre les préférences :
-- **thème** : clair, sombre ou réglage du système ;
 - **films masqués par acteur ou réalisateur**, avec autocomplétion sur tous les noms du programme ;
 - **enseignes masquées** : UGC, Pathé (et ex-Gaumont), MK2, CGR, Mégarama, Dulac Cinémas ([public/chains.js](public/chains.js)) ;
 - **transfert** : export en fichier `.json` ou en code à copier-coller (`PC1:…`), puis import dans un autre navigateur ou un autre ordinateur.
@@ -44,10 +43,18 @@ Seuls appels externes depuis le navigateur : le fond de carte OpenStreetMap, Lea
 
 Dans **Compte → Données → Stockage des préférences**, chacun choisit :
 - **Dans ce navigateur** (par défaut) : rien ne quitte le navigateur ;
-- **Compte synchronisé** : sans e-mail ni mot de passe, une **clé secrète** (`XXXX-XXXX-…`) donne accès aux préférences sur tous les navigateurs et appareils : thème, favoris, films vus, masquages, notes, boutons affichés, cartes, position…
-  - *Créer un compte* génère la clé ; on l'ajoute sur un autre appareil en la saisissant, en ouvrant le lien `#sync=…` ou en scannant le QR code ;
+- **Compte synchronisé** : sans e-mail ni mot de passe, une **clé secrète** de 8 caractères (`XXXX-XXXX` ; les anciennes, de 26, restent valables) donne accès aux préférences sur tous les navigateurs et appareils : profils, favoris, films vus, masquages, notes, boutons affichés, cartes, position…
+  - *Créer un compte* génère la clé ; on l'ajoute sur un autre appareil en la saisissant ou en ouvrant le lien `#sync=…` ;
   - la version la plus récente l'emporte, et chaque modification est envoyée quelques secondes plus tard ;
   - *Quitter sur ce navigateur* ou *Supprimer le compte* (suppression en ligne, pour tous les appareils).
+
+### Profils
+
+Avec un compte, **Compte → onglet Compte → Profils** permet de créer jusqu'à 6 profils, chacun avec son nom et sa couleur (noir, gris moyen, rouge, bleu, orange, vert), appliquée aux boutons noirs de l'interface.
+- Propres à chaque profil : favoris (films et cinémas) et filtres. Communs : films vus, masquages, réglages d'affichage.
+- Sur mobile, on glisse sur le côté d'un profil à l'autre, puis à la carte, en boucle ; sur ordinateur, onglets en haut de la colonne des filtres.
+- Stockage : `pc.profiles`, et des clés préfixées (`pc.p02.favMovies`…) pour les profils autres que le 01. Le profil affiché est propre à chaque appareil (`pcsync.profile`).
+- Amis : on choisit le profil à partager. Le lien, à envoyer ou à faire scanner en QR code, est le code de partage du compte (8 caractères, 16 pour les anciens) suivi de 2 caractères (chiffres ou lettres) tirés au hasard pour le profil ; un lien sans eux désigne le profil 01. Seuls les profils partagés sont publiés, mais 2 caractères ne font que 961 combinaisons : une personne qui a un lien pourrait retrouver un autre profil **partagé** en les essayant toutes.
 
 Stockage : un **Cloudflare Worker + KV** ([worker/](worker/)), qui garde un document JSON par clé. La clé n'est jamais stockée en clair : l'entrée porte son empreinte SHA-256. Le worker n'accepte que les requêtes du site.
 - Adresse : `https://paris-cine-sync.cine-infos.workers.dev`, configurée dans [public/config.js](public/config.js).
@@ -89,7 +96,7 @@ Ces données appartiennent à Allociné et aux cinémas. Ce projet est destiné 
 ## Fond de carte
 
 Le fond de carte vient d'[OpenFreeMap](https://openfreemap.org) (tuiles OpenStreetMap vectorielles, gratuites, sans clé, utilisables sur un site public).
-MapLibre l'affiche, Leaflet gère les marqueurs et le cercle. Deux styles sont utilisés, `positron` (clair) et `dark` (sombre), avec les libellés forcés en français.
+MapLibre l'affiche, Leaflet gère les marqueurs et le cercle. Le style utilisé est `positron`, avec les libellés forcés en français.
 Les bibliothèques ne sont chargées qu'à l'ouverture de la vue Carte.
 
 ## Hébergement (GitHub Pages)

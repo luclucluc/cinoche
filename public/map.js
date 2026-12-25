@@ -11,10 +11,7 @@ const LIBS = {
   ],
 };
 // OpenFreeMap : tuiles OpenStreetMap gratuites, sans clé, utilisables sur un site public.
-const STYLES = {
-  light: 'https://tiles.openfreemap.org/styles/positron',
-  dark: 'https://tiles.openfreemap.org/styles/dark',
-};
+const STYLE = 'https://tiles.openfreemap.org/styles/positron';
 const ATTRIBUTION = '<a href="https://openfreemap.org" target="_blank">OpenFreeMap</a> &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a>';
 export const PARIS = { lat: 48.8566, lon: 2.3522 };
 
@@ -57,8 +54,6 @@ function frenchLabels(gl) {
   }
 }
 
-const isDark = () => document.documentElement.dataset.theme === 'dark';
-
 export const fmtDistance = (m) =>
   m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(m < 10000 && m % 1000 ? 1 : 0).replace('.', ',')} km`;
 
@@ -76,9 +71,8 @@ export class CineMap {
     const L = (this.L = await loadLibs());
     this.map = L.map(this.el, { zoomControl: false, attributionControl: true }).setView([PARIS.lat, PARIS.lon], 12);
     L.control.zoom({ position: 'bottomright' }).addTo(this.map);
-    this.theme = isDark() ? 'dark' : 'light';
     // l'image du fond reste lisible après coup : la rotation Liste <-> Carte (mobile) peut la recopier
-    this.base = L.maplibreGL({ style: STYLES[this.theme], attribution: ATTRIBUTION, interactive: false, preserveDrawingBuffer: true, canvasContextAttributes: { preserveDrawingBuffer: true } }).addTo(this.map);
+    this.base = L.maplibreGL({ style: STYLE, attribution: ATTRIBUTION, interactive: false, preserveDrawingBuffer: true, canvasContextAttributes: { preserveDrawingBuffer: true } }).addTo(this.map);
     // Libellés en français (les styles OpenFreeMap affichent l'anglais par défaut)
     this.base.getMaplibreMap().on('style.load', (e) => frenchLabels(e.target));
     this.layer = L.layerGroup().addTo(this.map);
@@ -131,11 +125,6 @@ export class CineMap {
   async update({ points, geo, radius, selected }) {
     await this.ensure();
     const L = this.L;
-    const theme = isDark() ? 'dark' : 'light';
-    if (theme !== this.theme) {
-      this.theme = theme;
-      this.base.getMaplibreMap().setStyle(STYLES[theme]);
-    }
     this.map.invalidateSize();
     this.layer.clearLayers();
     this.markers.clear();

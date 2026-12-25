@@ -9,20 +9,22 @@
 //                                                    people: [{ id, name, activities }] }
 // Profils partagés entre amis (facultatif, sur invitation) :
 //   GET    /profile/<clé>  → { share, name, followers }  (404 si pas de profil) ; vide la boîte des nouveaux abonnés
-//   PUT    /profile/<clé>  ← { name, favs, seen }        → { share }  (crée le lien de partage au besoin)
+//   PUT    /profile/<clé>  ← { name, seen, profiles: { "KT": { name, color, favs } }, main } → { share }
+//                            (crée le code de partage au besoin ; seuls les profils partagés sont envoyés)
 //   DELETE /profile/<clé>                                → 204  (retire le profil : le lien ne fonctionne plus)
-//   GET    /u/<partage>                                  → { name, favs, seen, updated_at }  (lecture seule)
+//   GET    /u/<partage>                                  → { name, profile, favs, seen, updated_at }  (lecture seule)
+//                            <partage> = code du compte (8 caractères, 16 pour les anciens) + 2 caractères du profil ; sans eux : profil « main »
 //   POST   /u/<partage>/follow ← { from: <partage> }     → 204  (suivi réciproque : prévient le propriétaire)
-// La clé est un secret aléatoire de 26 caractères ; elle n'est jamais stockée telle quelle :
+// La clé est un secret aléatoire de 8 caractères (26 pour les anciennes) ; elle n'est jamais stockée telle quelle :
 // l'entrée KV porte son empreinte SHA-256. Le lien de partage est un autre identifiant aléatoire,
 // qui ne permet ni de retrouver la clé ni de modifier quoi que ce soit.
 
 const ORIGINS = [/^https:\/\/luclucluc\.github\.io$/, /^http:\/\/localhost(:\d+)?$/, /^http:\/\/127\.0\.0\.1(:\d+)?$/];
-const KEY_RE = /^[A-Z2-9]{26}$/;
+const KEY_RE = /^([A-Z2-9]{8}|[A-Z2-9]{26})$/; // 26 : anciennes clés
 const MAX_BYTES = 100_000;
-const SHARE_RE = /^[A-Z2-9]{16}$/;
+const SHARE_RE = /^([A-Z2-9]{16}|[A-Z2-9]{8})([A-Z2-9]{2})?$/; // 16 : anciens codes ; code du compte, puis 2 caractères du profil
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
-const newShare = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => ALPHABET[b % ALPHABET.length]).join('');
+const newShare = () => [...crypto.getRandomValues(new Uint8Array(8))].map((b) => ALPHABET[b % ALPHABET.length]).join('');
 
 function cors(origin) {
   const ok = origin && ORIGINS.some((re) => re.test(origin));
@@ -79,6 +81,23 @@ async function search(raw, h, ctx) {
   return ok(body);
 }
 
+// Profils partagés reçus du navigateur, réduits aux champs attendus
+function cleanProfiles(raw) {
+  const out = {};
+  for (const [code, p] of Object.entries(raw).slice(0, 20)) {
+    if (!/^[A-Z2-9]{2}$/.test(code) || !p || typeof p !== 'object') continue;
+    out[code] = { name: String(p.name || '').slice(0, 20), color: String(p.color || '').slice(0, 10), favs: Array.isArray(p.favs) ? p.favs : [] };
+  }
+  return out;
+}
+// Ce que voit l'ami : le profil de son lien, jamais la liste des autres. null si ce profil n'est pas partagé
+function publicView(rec, code) {
+  if (!rec.profiles) return code ? null : rec; // fiche d'avant les profils : une seule liste de favoris
+  code ||= rec.main;
+  const p = rec.profiles[code];
+  return p ? { name: rec.name, profile: { code, main: code === rec.main, name: p.name, color: p.color }, favs: p.favs, seen: rec.seen, updated_at: rec.updated_at } : null;
+}
+
 async function readJson(request) {
   const text = await request.text();
   if (text.length > MAX_BYTES) return { error: 'trop volumineux', status: 413 };
@@ -101,10 +120,23 @@ async function profile(request, env, key, h) {
     if (error) return json({ error }, status, h);
     const name = String(body?.name || '').trim().slice(0, 40);
     if (!name) return json({ error: 'pseudo manquant' }, 400, h);
-    const favs = Array.isArray(body.favs) ? body.favs : [];
     const seen = body.seen && typeof body.seen === 'object' && !Array.isArray(body.seen) ? body.seen : {};
-    const share = rec?.share || newShare();
-    await env.PREFS.put('u:' + share, JSON.stringify({ name, favs, seen, updated_at: new Date().toISOString() }));
+    let share = rec?.share;
+    while (!share) { const s = newShare(); if (!(await env.PREFS.get('u:' + s))) share = s; } // code déjà pris : on en tire un autre
+    const rest = {};
+    if (body.profiles && typeof body.profiles === 'object' && !Array.isArray(body.profiles)) {
+      rest.profiles = cleanProfiles(body.profiles);
+      rest.main = rest.profiles[body.main] ? body.main : null;
+    }
+    else { // ancienne version du site encore ouverte : elle ne connaît que le profil 01
+      const favs = Array.isArray(body.favs) ? body.favs : [];
+      const old = rec && (await env.PREFS.get('u:' + share, 'json'));
+      if (old?.profiles) {
+        Object.assign(rest, { profiles: old.profiles, main: old.main });
+        if (old.main) rest.profiles[old.main].favs = favs;
+      } else rest.favs = favs;
+    }
+    await env.PREFS.put('u:' + share, JSON.stringify({ name, seen, ...rest, updated_at: new Date().toISOString() }));
     if (!rec || rec.name !== name) await env.PREFS.put(own, JSON.stringify({ share, name }));
     return json({ share }, 200, h);
   }
@@ -117,17 +149,20 @@ async function profile(request, env, key, h) {
 
 // Profil public (lecture seule) et suivi réciproque
 async function shared(request, env, share, action, h) {
-  const pub = await env.PREFS.get('u:' + share, 'json');
+  const [, code, suffix] = share.match(SHARE_RE);
+  const rec = await env.PREFS.get('u:' + code, 'json');
+  const pub = rec && publicView(rec, suffix);
   if (!pub) return json({ error: 'profil introuvable' }, 404, h);
   if (!action && request.method === 'GET') return json(pub, 200, h);
   if (action === 'follow' && request.method === 'POST') {
     const { body, error, status } = await readJson(request);
     if (error) return json({ error }, status, h);
     const from = String(body?.from || '');
-    if (!SHARE_RE.test(from) || from === share || !(await env.PREFS.get('u:' + from))) return json({ error: 'profil invalide' }, 400, h);
-    const inbox = (await env.PREFS.get('in:' + share, 'json')) || [];
+    const fromCode = from.match(SHARE_RE)?.[1]; // seul le compte est vérifié : le profil vient d'être publié, KV peut servir l'ancienne fiche
+    if (!fromCode || fromCode === code || !(await env.PREFS.get('u:' + fromCode))) return json({ error: 'profil invalide' }, 400, h);
+    const inbox = (await env.PREFS.get('in:' + code, 'json')) || [];
     if (!inbox.includes(from)) inbox.push(from);
-    await env.PREFS.put('in:' + share, JSON.stringify(inbox.slice(-500)));
+    await env.PREFS.put('in:' + code, JSON.stringify(inbox.slice(-500)));
     return json(null, 204, h);
   }
   return json({ error: 'méthode non autorisée' }, 405, h);

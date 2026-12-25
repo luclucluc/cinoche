@@ -3,14 +3,14 @@
 // Deux modes, choisis par appareil (clé locale « pcsync.mode », jamais synchronisée) :
 //  - « local »   : préférences uniquement dans ce navigateur (par défaut, aucun appel réseau) ;
 //  - « account » : les préférences (clés pc.*) sont enregistrées en ligne sous une clé secrète
-//                  aléatoire ; on retrouve tout sur un autre appareil avec cette clé (code, lien ou QR).
+//                  aléatoire ; on retrouve tout sur un autre appareil avec cette clé (code ou lien).
 // La version la plus récente l'emporte ; chaque modification locale est envoyée peu après.
 
 import { SYNC } from './config.js';
 
 const K = { mode: 'pcsync.mode', key: 'pcsync.key', at: 'pcsync.at', dirty: 'pcsync.dirty' };
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // sans 0/O, 1/I/L : se recopie sans erreur
-const KEY_LEN = 26;
+const KEY_LEN = 8; // XXXX-XXXX ; les clés d'avant, de 26 caractères, restent valables
 const PUSH_DELAY = 2500;
 
 export const syncConfigured = () => !!SYNC.endpoint;
@@ -32,13 +32,13 @@ export function newKey() {
 }
 export const formatKey = (k) => (k || '').match(/.{1,4}/g)?.join('-') || '';
 export const normalizeKey = (k) => String(k || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-export const isValidKey = (k) => new RegExp(`^[${ALPHABET}]{${KEY_LEN}}$`).test(k);
+export const isValidKey = (k) => new RegExp(`^([${ALPHABET}]{${KEY_LEN}}|[${ALPHABET}]{26})$`).test(k);
 export const shareLink = () => `${location.origin}${location.pathname}#sync=${getKey()}`;
 
 // ------------------------------------------------------------------ Réseau
 
-async function api(method, body) {
-  const res = await fetch(`${SYNC.endpoint}/prefs/${getKey()}`, {
+async function api(method, body, key = getKey()) {
+  const res = await fetch(`${SYNC.endpoint}/prefs/${key}`, {
     method,
     headers: body ? { 'Content-Type': 'application/json' } : undefined,
     body: body ? JSON.stringify(body) : undefined,
@@ -127,11 +127,18 @@ export async function setMode(mode) {
 
 // Créer un compte : nouvelle clé, on y envoie les préférences de ce navigateur
 export async function createAccount() {
-  localStorage.setItem(K.key, newKey());
-  localStorage.setItem(K.mode, 'account');
-  localStorage.removeItem(K.at);
   info = { error: null, busy: true };
   changed();
+  let key = newKey();
+  try {
+    while (await api('GET', null, key)) key = newKey(); // clé déjà prise : on en tire une autre
+  } catch {
+    info = { error: 'Création impossible pour le moment. Vérifiez votre connexion et réessayez.', busy: false };
+    return changed();
+  }
+  localStorage.setItem(K.key, key);
+  localStorage.setItem(K.mode, 'account');
+  localStorage.removeItem(K.at);
   await push();
   info.busy = false;
   changed();
@@ -187,7 +194,7 @@ export async function deleteAccount() {
   leave();
 }
 
-// QR code du lien de synchronisation (bibliothèque chargée à la demande)
+// QR code d'un lien (invitation d'un ami ; bibliothèque chargée à la demande)
 export async function qrSvg(text) {
   const { default: qrcode } = await import('https://cdn.jsdelivr.net/npm/qrcode-generator@2.0.4/+esm');
   const qr = qrcode(0, 'M');

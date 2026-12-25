@@ -16,6 +16,7 @@
   --active: #ffffff;
   --accent: #ffffff;
   --on-accent: #111111;
+  --key: #000; /* boutons noirs : couleur du profil affiché (app.js, paintProfile) */
   --pad: clamp(12px, 1.5vw, 20px);
   --poster: 58px; /* ordinateur : titre et « Bande-annonce » alignés sur les cinémas des séances (8 + 58 + 20 = 8 + 8 + 56 + 14) */
   --filter-h: 38px; /* hauteur d'une ligne de filtre ; un film = 2 lignes */
@@ -29,21 +30,6 @@
 :root[data-text='s'] { --fs-k: .9; }
 :root[data-text='l'] { --fs-k: 1.12; }
 :root[data-text='xl'] { --fs-k: 1.25; }
-:root[data-theme='dark'] {
-  /* Sombre : fond quasi noir, texte et filets en gris (pas de blanc) ; survol et actifs un peu plus clairs */
-  --bg: #0a0a0a;
-  --surface: #0a0a0a;
-  --ink: #c4c4c4;
-  --muted: #828282;
-  --faint: #4a4a4a;
-  --line: #444444;
-  --hair: #262626;
-  --hover: #1a1a1a;
-  --active: #1a1a1a;
-  --accent: #1f1f1f;
-  --on-accent: #c4c4c4;
-  color-scheme: dark;
-}
 
 * { box-sizing: border-box; border-radius: 0 !important; }
 .link-pills a, .pill-link, .time { border-radius: 3px !important; } /* seules exceptions : liens externes et horaires arrondis */
@@ -348,7 +334,7 @@ main { padding: 0 var(--pad) 0 var(--gutter); min-width: 0; }
 /* Film ouvert : ligne sur fond blanc (plus accrochée en haut en mode liste) */
 #results:not(.map-mode) .item.open > .film-row,
 #results:not(.map-mode) .item.closing > .film-row {
-  /* fond blanc (noir en sombre) comme le film ouvert */
+  /* fond blanc comme le film ouvert */
   background: var(--active); box-shadow: calc(-1 * var(--gutter)) 0 0 var(--active), var(--pad) 0 0 var(--active);
   transition: background-color .3s ease, box-shadow .3s ease;
 }
@@ -432,7 +418,6 @@ main { padding: 0 var(--pad) 0 var(--gutter); min-width: 0; }
 .day-name { font-size: var(--fs-small); color: var(--muted); }
 /* Horaires : pastille grise sans contour, un peu plus foncée au survol */
 .time { display: inline-flex; align-items: baseline; gap: 8px; padding: 4px 9px; border: 0; color: var(--ink); font-size: var(--fs-text); font-variant-numeric: tabular-nums; text-decoration: none; --time-bg: color-mix(in srgb, var(--hair) 55%, var(--surface)); background: var(--time-bg); transition: background-color .3s ease; }
-:root[data-theme='dark'] .time { --time-bg: #2a2a2a; } /* visible sur le fond du détail ouvert */
 .time { font-family: inherit; cursor: pointer; }
 .time:hover, .time.picked { background: color-mix(in srgb, var(--time-bg), #000 12%); color: var(--ink); }
 
@@ -526,7 +511,6 @@ select { appearance: none; border: 1px solid var(--line); background: var(--surf
 
 .leaflet-container { font: var(--fs-text) var(--mono); }
 .leaflet-gl-layer { filter: grayscale(1) contrast(1.05); }
-:root[data-theme='dark'] #map { background: #1a1a1a; }
 .leaflet-tooltip { font: var(--fs-text) var(--mono); border: 1px solid #111; box-shadow: 3px 3px 0 #111; }
 .leaflet-control-zoom a { border-radius: 0 !important; }
 .leaflet-control-attribution { font-size: var(--fs-small); }
@@ -783,8 +767,6 @@ body.no-scroll { overflow: hidden; }
 .sync-error { color: var(--ink); font-weight: 600; }
 .sync-key { margin: 10px 0 4px; }
 .sync-key code { display: block; padding: 10px 12px; border: 1px solid var(--line); background: var(--active); font: 600 15px/1.3 ui-monospace, Menlo, monospace; letter-spacing: .06em; user-select: all; word-break: break-all; }
-.sync-qr { margin-top: 10px; width: 180px; background: #fff; border: 1px solid var(--line); }
-.sync-qr svg { display: block; width: 100%; height: auto; }
 #syncModeSeg { margin-bottom: 4px; }
 
 /* Mobile : marge trop étroite pour le ⓧ de réinitialisation, on décale le nom quand il est visible */
@@ -851,7 +833,7 @@ sup { font-size: .7em; line-height: 0; vertical-align: super; }
 .friend-films .friend-stars { color: var(--ink); letter-spacing: .05em; }
 .friend-empty { margin: 0 0 8px; }
 .friend .btns { margin: 4px 0 12px; }
-.btn.primary { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.btn.primary { background: var(--key); color: #fff; border-color: var(--key); }
 .filters-icon svg { stroke-width: 1.3; stroke-linecap: butt; } /* picto des filtres : trait affiné, sinon il paraît plus gras que les autres */
 
 /* Compte : état de la synchronisation, avec le picto pour la relancer */
@@ -925,9 +907,9 @@ sup { font-size: .7em; line-height: 0; vertical-align: super; }
 /* Mobile : pastilles de filtre sans contour, gris foncé, texte blanc ; un filtre actif passe en noir */
 @media (max-width: 860px) {
   .mchip { border: 0; background: rgba(40, 40, 40, .95); color: #fff; } /* gris foncé à 95 %, texte blanc opaque */
-  .mchip.active, .mchip.open { background: #000; color: #fff; } /* noir : filtre appliqué ou menu ouvert */
+  .mchip.active, .mchip.open { background: var(--key); color: #fff; } /* noir : filtre appliqué ou menu ouvert */
   .mchip:hover { background: rgba(40, 40, 40, .95); color: #fff; } /* pas d'effet de survol */
-  .mchip.active:hover, .mchip.open:hover { background: #000; }
+  .mchip.active:hover, .mchip.open:hover { background: var(--key); }
 }
 
 /* Mobile, menus du bas : fond noir ; « Ma position » en gélule ; champ d'adresse sur gris, sans contour ;
@@ -987,7 +969,7 @@ sup { font-size: .7em; line-height: 0; vertical-align: super; }
 @media (max-width: 860px) {
   .mbar .days { background: none; border-top: 0; }
   .mbar .days button, .mbar .days button:hover { background: rgba(40, 40, 40, .95); color: #fff; border-color: rgba(255, 255, 255, .15); }
-  .mbar .days button.on, .mbar .days button.on:hover { background: #000; color: #fff; }
+  .mbar .days button.on, .mbar .days button.on:hover { background: var(--key); color: #fff; }
   .mbar .days button:disabled { color: rgba(255, 255, 255, .4); }
 }
 
@@ -1004,9 +986,10 @@ sup { font-size: .7em; line-height: 0; vertical-align: super; }
 
 /* Mobile : en-tête sur fond noir, pictos et textes en blanc */
 @media (max-width: 860px) {
-  .top { --bg: #000; --surface: #000; --ink: #fff; --muted: #9a9a9a; --faint: #555; --line: #333; --hair: #2a2a2a; --hover: #1a1a1a; --active: #262626; background: #000; color: #fff; border-color: #000; }
-  .top .burger, .top .search, .top .search input, .top .search-close { background: #000; color: #fff; }
-  .top .search input::placeholder { color: #9a9a9a; }
+  /* filets et fonds actifs en blanc translucide : ils s'accordent à la couleur du profil */
+  .top { --bg: var(--key); --surface: var(--key); --ink: #fff; --muted: rgba(255, 255, 255, .75); --faint: rgba(255, 255, 255, .33); --line: rgba(255, 255, 255, .2); --hair: rgba(255, 255, 255, .16); --hover: rgba(255, 255, 255, .1); --active: rgba(255, 255, 255, .15); background: var(--key); color: #fff; border-color: var(--key); transition: background-color .3s ease; }
+  .top .burger, .top .search, .top .search input, .top .search-close { background: transparent; color: #fff; }
+  .top .search input::placeholder { color: var(--muted); }
 }
 
 /* Mobile : carrousel des menus de filtre. Le menu ouvert laisse dépasser 16 px du précédent et du suivant ;
@@ -1076,8 +1059,8 @@ html { touch-action: manipulation; } /* pas de zoom par double appui */
 .day-ind { display: none; }
 @media (max-width: 860px) {
   .mbar .days { position: relative; }
-  .mbar .day-ind { display: block; position: absolute; top: 0; bottom: 0; left: 0; z-index: 0; background: #000; pointer-events: none;
-    transition: transform .32s cubic-bezier(.3, .7, .2, 1), width .32s cubic-bezier(.3, .7, .2, 1); }
+  .mbar .day-ind { display: block; position: absolute; top: 0; bottom: 0; left: 0; z-index: 0; background: var(--key); pointer-events: none;
+    transition: background-color .3s ease, transform .32s cubic-bezier(.3, .7, .2, 1), width .32s cubic-bezier(.3, .7, .2, 1); }
   .mbar .day-ind[hidden] { display: none; }
   .mbar .days button { position: relative; z-index: 1; }
   .mbar .days button.on, .mbar .days button.on:hover { background: transparent; }
@@ -1126,23 +1109,15 @@ html { touch-action: manipulation; } /* pas de zoom par double appui */
   .pop-pdf .pdf-box { color: #000; }
   .pop-pdf .pdf-filters li { border-top-color: #e4e2dc; }
   .pop-pdf .pdf-filters li span, .pop-pdf .pdf-none, .pop-pdf .pdf-count { color: #66645f; }
-  .pop-pdf .pdf-go { background: #000; color: #fff; }
+  .pop-pdf .pdf-go { background: var(--key); color: #fff; }
 }
 #prefs > .prefs-foot { line-height: 1.3; } /* infos du pied des réglages : interlignage resserré */
 @media (max-width: 860px) { .pop.above .pop-hours { margin-top: 16px; } } /* Heures : de l'espace (hors zone de prise du curseur) entre le titre, sa croix et le curseur */
 @media (max-width: 860px) { .pop.above .pop-x { padding: 10px 12px; margin: -10px -12px; } } /* croix des menus : zone de toucher plus grande, même apparence */
 
-/* Thème sombre : pastilles de filtre et calendrier un peu plus clairs, pour se détacher du fond quasi noir */
-@media (max-width: 860px) {
-  :root[data-theme='dark'] .mchip, :root[data-theme='dark'] .mchip:hover, :root[data-theme='dark'] .mclear,
-  :root[data-theme='dark'] .mbar .days { background: rgba(62, 62, 62, .95); }
-  :root[data-theme='dark'] .mchip.active, :root[data-theme='dark'] .mchip.open { background: #000; }
-}
-
 /* Menus de filtre : même gris que les pastilles (au lieu du noir) ; champs un cran plus clairs pour rester visibles */
 @media (max-width: 860px) {
   .pop.above:not(.pop-pdf) { --menu-bg: #282828; --surface: #282828; --bg: #282828; background: var(--menu-bg); }
-  :root[data-theme='dark'] .pop.above:not(.pop-pdf) { --menu-bg: #3e3e3e; --surface: #3e3e3e; --bg: #3e3e3e; }
   .pop.above .pop-addr, .pop.above .pop-search { background: rgba(255, 255, 255, .1); }
 }
 
@@ -1151,26 +1126,20 @@ html { touch-action: manipulation; } /* pas de zoom par double appui */
    et absent des bouts de menus voisins (simple gris opaque). */
 @media (max-width: 860px) {
   :root { --glass: rgba(30, 30, 30, .82); --glass-solid: #1e1e1e; }
-  :root[data-theme='dark'] { --glass: rgba(56, 56, 56, .82); --glass-solid: #383838; }
-  .mchip, .mchip:hover, .mclear, .mbar .days,
-  :root[data-theme='dark'] .mchip, :root[data-theme='dark'] .mchip:hover, :root[data-theme='dark'] .mclear, :root[data-theme='dark'] .mbar .days {
+  .mchip, .mchip:hover, .mclear, .mbar .days {
     background: var(--glass); -webkit-backdrop-filter: blur(14px) saturate(1.2); backdrop-filter: blur(14px) saturate(1.2);
   }
-  .mchip.active, .mchip.open, :root[data-theme='dark'] .mchip.active, :root[data-theme='dark'] .mchip.open { background: #000; }
-  .pop.above:not(.pop-pdf), :root[data-theme='dark'] .pop.above:not(.pop-pdf) {
+  .mchip.active, .mchip.open { background: var(--key); }
+  .pop.above:not(.pop-pdf) {
     --menu-bg: var(--glass); --surface: var(--glass-solid); --bg: var(--glass-solid);
     -webkit-backdrop-filter: blur(18px) saturate(1.2); backdrop-filter: blur(18px) saturate(1.2);
   }
-  .pop.above.pop-ghost, :root[data-theme='dark'] .pop.above.pop-ghost { --menu-bg: var(--glass-solid); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .pop.above.pop-ghost { --menu-bg: var(--glass-solid); -webkit-backdrop-filter: none; backdrop-filter: none; }
   .pop.above.no-blur { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; background: var(--glass-solid) !important; }
 }
 @media (max-width: 860px) {
   /* Menus : pas de flou d'arrière-plan (Safari le faisait clignoter en fin d'animation) ; gris foncé opaque */
-  .pop.above:not(.pop-pdf), :root[data-theme='dark'] .pop.above:not(.pop-pdf) { --menu-bg: var(--glass-solid); -webkit-backdrop-filter: none; backdrop-filter: none; }
-}
-@media (max-width: 860px) {
-  /* Thème sombre : un filtre actif (noir) garde un fin contour gris foncé pour se détacher du fond */
-  :root[data-theme='dark'] .mchip.active { box-shadow: inset 0 0 0 1px #4a4a4a, 0 1px 6px rgba(0, 0, 0, .12); }
+  .pop.above:not(.pop-pdf) { --menu-bg: var(--glass-solid); -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
 
 /* Fiche film (mobile) : « Infos » avec son triangle calé à droite ; en mode semaine (onglets des jours dessous),
@@ -1345,9 +1314,9 @@ html { touch-action: manipulation; } /* pas de zoom par double appui */
 @media (min-width: 861px) { .pop-star { width: 32px; font-size: 13px; } } /* ordinateur : étoiles des cinémas plus petites */
 /* Jours des séances d'un film (ordinateur et mobile) : le numéro centré sous le jour, le bloc reste calé à gauche */
 .day-tabs button { display: grid; grid-template-columns: max-content; justify-content: start; justify-items: center; }
-/* Thème clair : jours non choisis un peu plus clairs */
-:root:not([data-theme='dark']) .day-tabs button:not(.on) { color: #8e8b84; }
-:root:not([data-theme='dark']) .day-tabs button:not(.on):hover { color: var(--ink); }
+/* Jours non choisis un peu plus clairs */
+.day-tabs button:not(.on) { color: #8e8b84; }
+.day-tabs button:not(.on):hover { color: var(--ink); }
 
 /* Fiche film (ordinateur) : comme sur mobile, les horaires d'abord ; acteurs, synopsis, détails et liens derrière
    « Infos + », masqués par défaut ; « Bande-annonce + » juste à côté, sur la même ligne, entre deux filets */
@@ -1413,3 +1382,44 @@ html { touch-action: manipulation; } /* pas de zoom par double appui */
 /* Onglet App : pictogrammes des boutons à toucher, dans le texte des étapes */
 .install-steps .ico { width: 1.25em; height: 1.25em; vertical-align: -.3em; margin: 0 1px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .install-steps .ico .dot { fill: currentColor; stroke: none; }
+
+/* ---------- Profils ---------- */
+/* Onglets : sous les boutons du haut sur mobile (avec la carte au bout), sous Liste / Carte dans la colonne sur ordinateur.
+   Absents tant qu'il n'y a qu'un profil. */
+.ptabs { display: flex; overflow-x: auto; scrollbar-width: none; }
+.ptabs::-webkit-scrollbar { display: none; }
+.ptabs button { flex: 1 0 auto; display: inline-flex; align-items: center; justify-content: center; gap: 6px; max-width: 100%; border: 0; background: none; color: var(--ink); font: var(--fs-text) var(--sans); white-space: nowrap; }
+.prof-dot { flex: none; display: inline-block; width: 10px; height: 10px; border-radius: 50% !important; background: var(--c); }
+@media (max-width: 860px) {
+  .ptabs { order: 4; flex-basis: 100%; height: var(--subhead-h); }
+  .ptabs button { padding: 2px 14px 0; border-bottom: 2px solid transparent; color: rgba(255, 255, 255, .8); }
+  .ptabs button.on { color: #fff; font-weight: 700; border-bottom-color: #fff; }
+  .ptabs .prof-dot { box-shadow: 0 0 0 1px rgba(255, 255, 255, .7); }
+}
+@media (min-width: 861px) {
+  .ptabs { flex-wrap: wrap; border-bottom: 1px solid var(--line); }
+  .ptabs button { min-height: var(--subhead-h); padding: 0 10px; }
+  .ptabs button:hover { background: var(--hover); }
+  .ptabs button.on { background: var(--key); color: #fff; }
+  .ptabs button.on .prof-dot { background: #fff; }
+  .ptabs [data-tomap] { display: none; } /* le bouton Carte est juste au-dessus */
+  .sidebar .ptabs + .filters { margin-top: 0; }
+}
+/* Compte → Profils : nom, couleur, suppression */
+.prof-list { list-style: none; margin: 0 0 12px; padding: 0; }
+.prof-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--hair); }
+.prof-row input { grid-column: 1 / -1; width: 100%; padding: 6px 9px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); outline: 0; }
+.prof-colors { display: flex; gap: 4px; }
+.prof-colors button { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; background: none; }
+.prof-colors button::before { content: ''; width: 20px; height: 20px; border-radius: 50% !important; background: var(--c); }
+.prof-colors button.on::before { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--c); }
+.prof-row > .link { color: var(--muted); }
+/* Amis : choix du profil à partager */
+.share-pick { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+.share-pick button { display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 12px; border: 1px solid var(--hair); border-radius: 999px !important; background: none; color: var(--ink); font: var(--fs-text) var(--sans); }
+.share-pick button.on { border-color: var(--ink); background: var(--active); }
+.friend summary .prof-dot { align-self: center; }
+@media (hover: hover) and (pointer: fine) { .touch-only { display: none; } } /* consignes de geste : écrans tactiles seulement */
+/* Amis : QR code du lien d'invitation, assez grand pour être scanné d'un téléphone à l'autre */
+.friend-qr { margin-top: 14px; text-align: center; }
+.friend-qr svg { display: block; width: min(280px, 100%); height: auto; margin: 0 auto 10px; background: #fff; }
