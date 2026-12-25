@@ -1973,7 +1973,7 @@ function ratingCells(m) {
   }).join('')}</span>`;
 }
 
-// Amis qui ont aussi ce film en favori : petites gélules sous le signet (3 premières lettres du nom).
+// Amis qui ont aussi ce film en favori : petites gélules sous le signet (5 premières lettres du nom).
 // Leurs listes sont gardées sur cet appareil (jamais synchronisées) pour s'afficher dès l'ouverture, puis rafraîchies.
 const PALS_KEY = 'pcsync.friendFavs'; // { lien: { name, favs: [id] } }
 let palsByFilm = new Map(); // id du film → noms
@@ -2002,7 +2002,7 @@ function palsHtml(id) {
   const names = palsByFilm.get(String(id));
   if (!names) return '';
   const label = `Aussi en favori : ${names.join(', ')}`;
-  return `<span class="pals" role="img" title="${esc(label)}" aria-label="${esc(label)}">${names.map((n) => `<i>${esc([...n.trim()].slice(0, 3).join(''))}</i>`).join('')}</span>`;
+  return `<span class="pals" role="img" title="${esc(label)}" aria-label="${esc(label)}">${names.map((n) => `<i>${esc([...n.trim()].slice(0, 5).join('').trim())}</i>`).join('')}</span>`;
 }
 // Après un chargement des amis : met à jour les gélules sur place (ni la liste ni le défilement ne bougent)
 function refreshPals() {
