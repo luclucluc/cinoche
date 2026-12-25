@@ -52,7 +52,7 @@ Dans **Compte → Données → Stockage des préférences**, chacun choisit :
 ### Profils
 
 Avec un compte, **Compte → onglet Compte → Profils** permet de créer jusqu'à 6 profils, chacun avec son nom et sa couleur (noir, gris moyen, rouge, bleu, orange, vert), appliquée aux boutons noirs de l'interface.
-- Propres à chaque profil : favoris (films et cinémas) et filtres. Communs : films vus, masquages, réglages d'affichage.
+- Propres à chaque profil : favoris (films et cinémas), alertes, filtres, réglages d'affichage et masquages. Communs : films vus. En haut d'Affichage et de Masquages, on choisit le profil à régler, ou tous.
 - Sur mobile, on glisse sur le côté d'un profil à l'autre, puis à la carte, en boucle ; sur ordinateur, onglets en haut de la colonne des filtres.
 - Stockage : `pc.profiles`, et des clés préfixées (`pc.p02.favMovies`…) pour les profils autres que le 01. Le profil affiché est propre à chaque appareil (`pcsync.profile`).
 - Dans la liste, le chiffre dans le signet est le nombre d’amis qui ont aussi le film en favori ; leurs noms sont dans la fiche du film, ligne « Intéressés ».

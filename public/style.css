@@ -27,10 +27,12 @@
   --sans: Helvetica, Arial, sans-serif;
   color-scheme: light;
 }
+/* Taille du texte du profil : page entière, liste et faces du cube (deux profils côte à côte pendant le glissement) */
 :root { --fs-k: 1; }
-:root[data-text='s'] { --fs-k: .9; }
-:root[data-text='l'] { --fs-k: 1.12; }
-:root[data-text='xl'] { --fs-k: 1.25; }
+:is(:root, #results, .cube-face)[data-text='s'] { --fs-k: .9; }
+:is(:root, #results, .cube-face)[data-text='m'] { --fs-k: 1; }
+:is(:root, #results, .cube-face)[data-text='l'] { --fs-k: 1.12; }
+:is(:root, #results, .cube-face)[data-text='xl'] { --fs-k: 1.25; }
 
 * { box-sizing: border-box; border-radius: 0 !important; }
 .link-pills a, .pill-link, .time { border-radius: 3px !important; } /* seules exceptions : liens externes et horaires arrondis */
@@ -50,7 +52,7 @@ a { color: inherit; }
 /* En-tête fixé en haut de la fenêtre (Safari : un élément « sticky » suit l'effet élastique et peut sortir de l'écran) */
 .top { position: fixed; top: 0; left: 0; right: 0; z-index: 10; background: var(--bg); display: flex; align-items: stretch; }
 body { padding-top: var(--header-h, 0px); }
-:root {
+:root, #results, .cube-face {
   /* Trois tailles de texte seulement */
   /* Taille du texte réglable (Compte → Affichage) : --fs-k multiplie les trois tailles */
   --fs-title: calc(20px * var(--fs-k)); --fs-text: calc(13px * var(--fs-k)); --fs-small: calc(11px * var(--fs-k));
@@ -563,7 +565,7 @@ body.no-scroll { overflow: hidden; }
 .prefs-head .icon-btn { margin: 0; width: var(--header-h, 39px); height: auto; border: 0; border-left: 1px solid var(--line); font-size: var(--fs-text); }
 .prefs section { padding: 18px 20px; border-bottom: 1px solid var(--hair); }
 /* Onglets du volet Compte : collés sous l'en-tête, même dessin que la bande des jours */
-.prefs-tabs { position: sticky; top: var(--prefs-head-h, 57px); z-index: 1; display: flex; background: var(--bg); border-bottom: 1px solid var(--line); }
+.prefs-tabs { position: sticky; top: var(--prefs-head-h, 57px); z-index: 2; display: flex; background: var(--bg); border-bottom: 1px solid var(--line); }
 .prefs-tabs button { flex: 1 1 0; border: 0; border-right: 1px solid var(--line); background: var(--surface); padding: 9px 6px; font-size: var(--fs-text); color: var(--ink); }
 .prefs-tabs button:last-child { border-right: 0; }
 .prefs-tabs button:hover { background: var(--hover); }
@@ -591,7 +593,7 @@ body.no-scroll { overflow: hidden; }
 /* ---------- Écrans moyens ---------- */
 @media (max-width: 1180px) {
   :root { --cell: 50px; }
-  :root { --fs-title: calc(18px * var(--fs-k)); }
+  :root, #results, .cube-face { --fs-title: calc(18px * var(--fs-k)); }
 }
 
 /* ---------- Mobile ---------- */
@@ -613,7 +615,7 @@ body.no-scroll { overflow: hidden; }
   .film-row .title { margin-top: -3px; } /* titre un peu sous le haut de l'affiche */
   .row.film-row { grid-template-rows: auto auto 1fr; } /* la dernière ligne prend la hauteur restante de l'affiche */
   .film-row .cells { align-self: end; line-height: 1; } /* notes calées en bas de l'affiche */
-  :root { --fs-title: calc(17px * var(--fs-k)); }
+  :root, #results, .cube-face { --fs-title: calc(17px * var(--fs-k)); }
   .title { line-height: 1.08; } /* titres sur deux lignes plus serrés */
   .who { flex-direction: row; gap: 10px; align-items: baseline; font-size: var(--fs-text); }
   .film-row .who { display: block; margin-top: -3px; } /* blanc entre titre et réalisateur réduit de moitié (6 → 3 px) */
@@ -834,9 +836,7 @@ sup { font-size: .7em; line-height: 0; vertical-align: super; }
 .friend summary::after { content: '▾'; font-size: 10px; color: var(--muted); }
 .friend[open] summary::after { transform: rotate(180deg); }
 .friend summary small { flex: none; margin-left: auto; color: var(--muted); font-size: var(--fs-small); }
-.friend-tabs { position: sticky; top: calc(var(--head-h) + var(--friend-h) - 2px); z-index: 1; display: flex; padding: 2px 0 8px; background: var(--bg); }
-.friend-tabs button { flex: 1; margin-right: 0; }
-.friend-tabs button + button { border-left: 0; }
+.friend-tabs { position: sticky; top: calc(var(--head-h) + var(--friend-h) - 2px); z-index: 1; padding: 2px 0 8px; background: var(--bg); }
 .friend-films { list-style: none; margin: 0 0 8px; padding: 0; }
 .friend-films li { display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 10px; padding: 10px 0; align-items: start; }
 .friend-films li + li { border-top: 1px solid var(--hair); }
@@ -1416,9 +1416,7 @@ html { touch-action: manipulation; } /* pas de zoom par double appui */
 .prof-colors button::before { content: ''; width: 20px; height: 20px; border-radius: 50% !important; background: var(--c); }
 .prof-colors button.on::before { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--c); }
 /* Amis : choix du profil à partager */
-.share-pick { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
-.share-pick button { display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 12px; border: 1px solid var(--hair); border-radius: 999px !important; background: none; color: var(--ink); font: var(--fs-text) var(--sans); }
-.share-pick button.on { border-color: var(--ink); background: var(--active); }
+.share-pick { margin: 0 0 10px; }
 .friend summary .prof-dot { align-self: center; }
 @media (hover: hover) and (pointer: fine) { .touch-only { display: none; } } /* consignes de geste : écrans tactiles seulement */
 /* Amis : QR code du lien d'invitation, assez grand pour être scanné d'un téléphone à l'autre */
@@ -1528,3 +1526,36 @@ html { touch-action: manipulation; } /* pas de zoom par double appui */
 .friend-menu button { display: block; padding: 11px 16px; border: 0; background: none; color: #c62828; font: var(--fs-text) var(--sans); white-space: nowrap; cursor: pointer; }
 .friend-menu button:hover { background: var(--hover); }
 .friend summary:has(.friend-menu:not([hidden])) { z-index: 3; }
+
+/* Compte : bande des profils à régler, sous les onglets, et tiret des cases qui diffèrent d'un profil à l'autre */
+#scopeBox { position: sticky; z-index: 1; padding: 10px; background: var(--bg); }
+/* ombre légère : les réglages passent dessous au défilement */
+#scopeBox::after { content: ''; position: absolute; top: 100%; left: 0; right: 0; height: 10px; background: linear-gradient(rgba(0, 0, 0, .12), rgba(0, 0, 0, .04) 45%, transparent); pointer-events: none; }
+.pop-opt input[type='checkbox']:indeterminate { border-color: var(--ink); background: var(--ink); }
+.pop-opt input[type='checkbox']:indeterminate::before { content: ''; width: 8px; height: 2px; background: var(--bg); clip-path: none; }
+#hiddenPeople small { color: var(--muted); }
+/* Compte et Amis : choix segmentés, comme le champ « toggles » de Kirby (piste grise arrondie, option active en blanc) */
+:is(#prefs, #friendsPanel) .seg { position: relative; isolation: isolate; display: flex; gap: 2px; padding: 2px; border-radius: 6px !important; background: var(--hair); overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+:is(#prefs, #friendsPanel) .seg[hidden] { display: none; }
+:is(#prefs, #friendsPanel) .seg::-webkit-scrollbar { display: none; }
+:is(#prefs, #friendsPanel) .seg button { position: relative; flex: 1 0 auto; display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 28px; margin: 0; padding: 4px 10px; border: 0; border-radius: 4px !important; background: none; color: var(--ink); font: var(--fs-text) var(--sans); white-space: nowrap; cursor: pointer; }
+:is(#prefs, #friendsPanel) .seg button.on { background: none; }
+/* cadre blanc : derrière les textes, il glisse d'un choix à l'autre (slideSegs) */
+:is(#prefs, #friendsPanel) .seg button.on::before { content: ''; position: absolute; z-index: -1; top: 0; bottom: 0; left: 0; width: 100%; border-radius: 4px; background: var(--active); box-shadow: 0 1px 2px rgba(0, 0, 0, .18); }
+@media (min-width: 861px) { #scopeBox { padding-left: 20px; padding-right: 20px; } }
+/* Compte et Amis : champs et cases dans le style des choix segmentés (fond beige foncé, sans contour) */
+#prefs :is(.addr input, .sync-form input, .prof-row input, textarea, .sync-key code),
+#friendsPanel :is(.friend-name input, .friend-link) { border: 0; border-radius: 6px !important; background: var(--hair); }
+#prefs :is(.addr input, .sync-form input, .prof-row input) { padding: 4px 10px; }
+#friendsPanel :is(.friend-name input, .friend-link) { padding: 6px 10px; }
+#prefs :is(.addr input, .sync-form input, .prof-row input, textarea):focus,
+#friendsPanel :is(.friend-name input, .friend-link):focus { outline: 1px solid var(--ink); outline-offset: 0; }
+#prefs .pop-opt input { width: 16px; height: 16px; border: 0; background: var(--hair); }
+#prefs .pop-opt input[type='checkbox'] { border-radius: 4px !important; }
+#prefs .pop-opt input[type='checkbox']:is(:checked, :indeterminate)::before { background: var(--ink); }
+#prefs .pop-opt input[type='radio']:checked { box-shadow: inset 0 0 0 4px var(--hair), inset 0 0 0 8px var(--ink); }
+/* Taille du texte : chaque choix écrit à sa propre taille (13 px × --fs-k), quel que soit le réglage actuel */
+#prefs #textSeg [data-text='s'] { font-size: 11.7px; }
+#prefs #textSeg [data-text='m'] { font-size: 13px; }
+#prefs #textSeg [data-text='l'] { font-size: 14.56px; }
+#prefs #textSeg [data-text='xl'] { font-size: 16.25px; }
