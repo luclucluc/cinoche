@@ -7,6 +7,8 @@
 // Et un relais vers la recherche Allociné (que le navigateur ne peut pas appeler directement) :
 //   GET    /search?q=<texte>                     → { results: [{ id, title, originalTitle, year, directors, poster }],
 //                                                    people: [{ id, name, activities }] }
+//   GET    /cast/<film>                          → { groups: [{ title, people: [{ id, name, role }] }] }  (équipe complète)
+//   GET    /person/<personne>                    → { films: [{ id, title, year, directors: [], poster, role }] }  (filmographie)
 // Profils partagés entre amis (facultatif, sur invitation) :
 //   GET    /profile/<clé>  → { share, name, followers }  (404 si pas de profil) ; vide la boîte des nouveaux abonnés
 //   PUT    /profile/<clé>  ← { name, seen, profiles: { "KT": { name, color, favs } }, main } → { share }
@@ -20,6 +22,7 @@
 // qui ne permet ni de retrouver la clé ni de modifier quoi que ce soit.
 
 const ORIGINS = [/^https:\/\/luclucluc\.github\.io$/, /^http:\/\/localhost(:\d+)?$/, /^http:\/\/127\.0\.0\.1(:\d+)?$/];
+const UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130 Safari/537.36';
 const KEY_RE = /^([A-Z2-9]{8}|[A-Z2-9]{26})$/; // 26 : anciennes clés
 const MAX_BYTES = 100_000;
 const SHARE_RE = /^([A-Z2-9]{16}|[A-Z2-9]{8})([A-Z2-9]{2})?$/; // 16 : anciens codes ; code du compte, puis 2 caractères du profil
@@ -56,7 +59,7 @@ async function search(raw, h, ctx) {
   let d;
   try {
     const r = await fetch('https://www.allocine.fr/_/autocomplete/' + encodeURIComponent(q), {
-      headers: { Accept: 'application/json', 'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130 Safari/537.36' },
+      headers: { Accept: 'application/json', 'User-Agent': UA },
     });
     if (!r.ok) throw new Error(String(r.status));
     d = await r.json();
@@ -78,6 +81,78 @@ async function search(raw, h, ctx) {
     .map((x) => ({ id: String(x.entity_id), name: x.label, activities: x.data?.activities || [] }));
   const body = JSON.stringify({ results, people });
   ctx.waitUntil(caches.default.put(cacheKey, new Response(body, { headers: { 'Cache-Control': 'public, max-age=86400' } })));
+  return ok(body);
+}
+
+// Pages d'Allociné lues à la demande : équipe d'un film, filmographie d'une personne ; réponses gardées en cache
+const text = (s) => s.replace(/<[^>]*>/g, ' ')
+  .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n)).replace(/&quot;/g, '"').replace(/&(?:apos|rsquo);/g, '’').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&')
+  .replace(/\s+/g, ' ').trim();
+// Numéro d'une personne ou d'un film : en clair dans un lien, ou en base64 (entrecoupé de « ACr ») dans une classe
+function idOf(tag, kind) {
+  const re = new RegExp(`c${kind}=(\\d+)`);
+  const clear = tag.match(re);
+  if (clear) return clear[1];
+  const coded = tag.match(/class="(ACr[\w+/=]+)/);
+  try { return coded ? atob(coded[1].replaceAll('ACr', '')).match(re)?.[1] || null : null; } catch { return null; }
+}
+const GROUPS = { 'Equipe technique': 'Équipe technique', Soundtrack: 'Musique' };
+export function parseCast(html) {
+  const groups = [];
+  for (const part of html.split('<h2 class="titlebar-title').slice(1)) {
+    const title = text(part.slice(part.indexOf('>') + 1, part.indexOf('</h2>')));
+    const people = [];
+    // vignettes : réalisateurs et premiers rôles
+    for (const [, tag, name, rest] of part.matchAll(/<((?:a|span) class="[^"]*meta-title-link"[^>]*)>([^<]*)<([\s\S]*?)(?=person-card |$)/g)) {
+      people.push({ id: idOf(tag, 'personne'), name: text(name), role: text(rest.match(/meta-sub light">([^<]*)/)?.[1] || '').replace(/^Rôle\s*:\s*/, '') });
+    }
+    // lignes : « rôle, nom » (acteurs, scénaristes) ou « nom, métier » (équipe technique)
+    for (const [, row] of part.matchAll(/<div class="md-table-row[^"]*">([\s\S]*?)<\/div>/g)) {
+      const [a, b] = [...row.matchAll(/<((?:a|span) class="[^"]*"[^>]*)>([^<]*)</g)];
+      if (!a) continue;
+      const roleFirst = /link-light/.test(a[1]) && b;
+      people.push({ id: idOf(a[1], 'personne'), name: text(roleFirst ? b[2] : a[2]), role: text(roleFirst ? a[2] : b?.[2] || '') });
+    }
+    const known = new Map(); // une ligne par personne, avec tous ses rôles
+    for (const p of people) {
+      if (!p.id || !p.name) continue; // sans numéro : une société
+      const got = known.get(p.id);
+      if (!got) known.set(p.id, p);
+      else if (p.role && !got.role.includes(p.role)) got.role += (got.role ? ', ' : '') + p.role;
+    }
+    if (known.size) groups.push({ title: GROUPS[title] || title, people: [...known.values()] });
+  }
+  return { groups };
+}
+export function parsePerson(html) {
+  const films = new Map();
+  for (const row of html.split('class="filmography-row"').slice(1)) {
+    const link = row.match(/<((?:a|span) [^>]*filmography-entity-title[^>]*)>([^<]*)/);
+    const id = link && idOf(link[1], 'film');
+    if (!id) continue; // série, émission
+    const role = text(row.slice(row.indexOf('filmography-entity-title')).match(/filmography-text-item">([\s\S]*?)<\/div>/)?.[1] || '').replace(/^Rôle\s*:\s*/, 'Rôle : ').replace(/^Rôle : -?$/, '');
+    const poster = row.match(/<img[^>]*src="https?:\/\/[^/"]+(?:\/c_\d+_\d+)?(\/[^"]+)"/)?.[1];
+    const got = films.get(id);
+    if (got) { if (role && !got.role.includes(role)) got.role += (got.role ? ', ' : '') + role; continue; }
+    films.set(id, { id, title: text(link[2]), originalTitle: null, year: row.match(/filmography-year">\s*(\d{4})/)?.[1] || null, directors: [], poster: poster && !poster.includes('/empty/') ? poster : null, role });
+  }
+  return { films: [...films.values()].sort((a, b) => (b.year || 0) - (a.year || 0)) };
+}
+async function page(path, parse, h, ctx) {
+  const ok = (body) => new Response(body, { status: 200, headers: { ...h, 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=86400' } });
+  const cacheKey = new Request('https://paris-cine-sync.cache' + path);
+  const hit = await caches.default.match(cacheKey);
+  if (hit) return ok(await hit.text());
+  let body;
+  try {
+    const r = await fetch('https://www.allocine.fr' + path, { headers: { Accept: 'text/html', 'User-Agent': UA } });
+    if (r.status === 404) return json({ error: 'introuvable' }, 404, h);
+    if (!r.ok) throw new Error(String(r.status));
+    body = JSON.stringify(parse(await r.text()));
+  } catch {
+    return json({ error: 'Allociné indisponible' }, 502, h);
+  }
+  ctx.waitUntil(caches.default.put(cacheKey, new Response(body, { headers: { 'Cache-Control': 'public, max-age=604800' } })));
   return ok(body);
 }
 
@@ -176,6 +251,12 @@ export default {
     const url = new URL(request.url);
     if (url.pathname === '/search') {
       return request.method === 'GET' ? search(url.searchParams.get('q'), h, ctx) : json({ error: 'méthode non autorisée' }, 405, h);
+    }
+
+    const am = url.pathname.match(/^\/(cast|person)\/(\d{1,12})$/);
+    if (am) {
+      if (request.method !== 'GET') return json({ error: 'méthode non autorisée' }, 405, h);
+      return am[1] === 'cast' ? page(`/film/fichefilm-${am[2]}/casting/`, parseCast, h, ctx) : page(`/personne/fichepersonne-${am[2]}/filmographie/`, parsePerson, h, ctx);
     }
 
     const pm = url.pathname.match(/^\/profile\/([A-Za-z0-9]+)$/);

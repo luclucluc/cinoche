@@ -376,7 +376,7 @@ main { padding: 0 var(--pad) 0 var(--gutter); min-width: 0; }
 .title.with-fav > .ap { align-self: center; }
 /* Signet centré sur la première ligne du titre (hauteur d'une ligne), même si le titre en fait deux */
 .mfav { flex: none; display: inline-grid; place-items: center; height: calc(var(--fs-title) * 1.2); box-sizing: border-box; margin-left: 0; padding: 0 2px; border: 0; background: none; color: var(--key); cursor: pointer; }
-.mfav svg { width: 24px; height: 24px; margin-right: -4px; fill: none; stroke: currentColor; stroke-width: 1; stroke-linejoin: miter; }
+.mfav svg { position: relative; top: -2px; width: 24px; height: 24px; margin-right: -4px; fill: none; stroke: currentColor; stroke-width: 1; stroke-linejoin: miter; }
 .mfav:not(.on):not(.seen) path { opacity: .45; }
 .mfav:hover path { opacity: 1 !important; }
 .mfav text { fill: currentColor; stroke: none; font: 700 10px var(--sans); text-anchor: middle; } /* nombre d'amis intéressés */
@@ -705,7 +705,7 @@ body.no-scroll { overflow: hidden; }
   .info-open > .info-toggle > span::after { transform: rotate(180deg); }
   .info-toggle:hover { color: var(--muted); }
   .detail:not(.info-open) > .film-head { display: none; }
-  .detail:not(.info-open):not(.trailer-open) > .by-time { padding-top: 0; } /* même espace sous « Infos » qu'au-dessus */
+  .detail:not(.info-open):not(.trailer-open):not(.team-open) > .by-time { padding-top: 0; } /* même espace sous « Infos » qu'au-dessus */
   /* Séances : sans marges latérales, l'heure calée à gauche comme « Infos » ; le 2e jour reste aligné sur le cinéma */
   .show-row { padding-left: 0; padding-right: 0; }
   .si-in { padding-left: 0; padding-right: 0; }
@@ -1425,6 +1425,50 @@ html { touch-action: manipulation; } /* pas de zoom par double appui */
 /* Amis : QR code du lien d'invitation, assez grand pour être scanné d'un téléphone à l'autre */
 .friend-qr { margin-top: 14px; text-align: center; }
 .friend-qr svg { display: block; width: min(280px, 100%); height: auto; margin: 0 auto 10px; background: #fff; }
+
+/* Alertes : cloche sous le signet ; un film en alerte et à l'affiche est sur fond noir (sauf fiche ouverte) */
+.marks { flex: none; position: relative; display: flex; flex-direction: column; align-items: flex-end; }
+.malert { display: inline-grid; place-items: center; box-sizing: border-box; height: 26px; margin: 0; padding: 0 2px; border: 0; background: none; color: var(--key); cursor: pointer; }
+.malert svg { width: 20px; height: 20px; margin-right: -2px; fill: none; stroke: currentColor; stroke-width: 1.2; stroke-linejoin: round; stroke-linecap: round; }
+.malert:not(.on) svg { opacity: .45; }
+.malert:hover svg { opacity: 1; }
+.malert.on path:first-child { fill: currentColor; }
+.burger[hidden], .side-actions .text-btn[hidden] { display: none; }
+.list .item.alert:not(.open):not(.closing) {
+  --bg: #000; --surface: #000; --active: #000; --ink: #fff; --muted: rgba(255, 255, 255, .65); --hair: rgba(255, 255, 255, .22); --line: rgba(255, 255, 255, .3); --hover: #222; --key: #fff;
+  background: #000; color: #fff;
+}
+.item.alert:not(.open):not(.closing) .mfav.on text { fill: #000; }
+@media (max-width: 860px) {
+  .film-row .malert { position: absolute; top: 100%; right: 0; margin-top: 3px; } /* hors du flux : la hauteur de la ligne ne change pas */
+  .film-row:has(.malert) .who { padding-right: 34px; }
+}
+
+/* Fiche film : « Équipe » sur la ligne d'« Infos », après « Bande-annonce » (à sa place s'il n'y en a pas) */
+.team-toggle {
+  position: absolute; z-index: 1; transform: translateY(-100%); left: calc(8px + var(--poster) + 20px); display: flex; align-items: center; gap: 6px;
+  margin: 0; padding: 9px 0; border: 0; border-top: 1px solid transparent; background: none; color: var(--ink); font: var(--fs-text) var(--sans); cursor: pointer;
+}
+/* même espace qu'entre « Infos » et « Bande-annonce » : 4.92 = largeur de « Bande-annonce + » moins celle d'« Infos + », en taille de texte */
+.trailer-toggle + .team-toggle { margin-left: calc(var(--fs-text) * 4.92 + var(--poster) + var(--pgap, 20px)); }
+.team-toggle::after { content: "+"; font-size: 1.15em; line-height: 1; width: 1em; text-align: center; }
+.team-open > .team-toggle::after { content: "\2212"; }
+.team-toggle:hover { color: var(--muted); }
+.detail:has(> .team-toggle) { position: relative; }
+.detail:not(.team-open) > .team-box { display: none; }
+.team-box { box-sizing: border-box; max-height: 45vh; margin: 4px 0 10px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; font: var(--fs-text)/1.3 var(--sans); }
+.team-box p { margin: 6px 0; color: var(--muted); }
+.team-box h4 { margin: 12px 0 2px; font: var(--fs-small) var(--sans); color: var(--muted); }
+.team-box h4:first-child { margin-top: 2px; }
+.team-box ul { list-style: none; margin: 0; padding: 0; }
+.team-box li { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; border-bottom: 1px solid var(--hair); break-inside: avoid; }
+.team-box ul:last-child { clip-path: inset(0 0 1px); } /* pas de filet sous la fin de la liste (ordinateur : au bas des deux colonnes) */
+.team-box ul:last-child li:last-child { border-bottom-color: transparent; }
+.team-box button { flex: none; max-width: 60%; padding: 7px 0; border: 0; background: none; color: var(--ink); font: 600 var(--fs-text)/1.3 var(--sans); text-align: left; cursor: pointer; }
+.team-box button:hover { text-decoration: underline; text-underline-offset: 3px; }
+.team-box small { min-width: 0; font-size: var(--fs-small); color: var(--muted); text-align: right; }
+@media (min-width: 861px) { .team-box ul { columns: 2; column-gap: 40px; } }
+@media (max-width: 860px) { .team-toggle { left: calc(var(--poster) + var(--pgap)); padding: 8px 0; } }
 
 /* Fiche film : amis qui ont aussi le film en favori, sur une ligne au-dessus d'« Infos » ; les gélules défilent à l'horizontale */
 .pals-row { --pals-gap: var(--pgap, 18px); display: flex; align-items: center; border-top: 1px solid var(--hair); font: var(--fs-text) var(--sans); }
