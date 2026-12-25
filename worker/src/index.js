@@ -16,10 +16,10 @@
 //   Chaque matin à 9 h (wrangler.toml), les films en alerte arrivés à l'affiche sont annoncés.
 // Profils partagés entre amis (facultatif, sur invitation) :
 //   GET    /profile/<clé>  → { share, name, followers }  (404 si pas de profil) ; vide la boîte des nouveaux abonnés
-//   PUT    /profile/<clé>  ← { name, seen, profiles: { "KT": { name, color, favs } }, main } → { share }
+//   PUT    /profile/<clé>  ← { name, seen, profiles: { "KT": { name, color, favs, alerts } }, main } → { share }
 //                            (crée le code de partage au besoin ; seuls les profils partagés sont envoyés)
 //   DELETE /profile/<clé>                                → 204  (retire le profil : le lien ne fonctionne plus)
-//   GET    /u/<partage>                                  → { name, profile, favs, seen, updated_at }  (lecture seule)
+//   GET    /u/<partage>                                  → { name, profile, favs, alerts, seen, updated_at }  (lecture seule)
 //                            <partage> = code du compte (8 caractères, 16 pour les anciens) + 2 caractères du profil ; sans eux : profil « main »
 //   POST   /u/<partage>/follow ← { from: <partage> }     → 204  (suivi réciproque : prévient le propriétaire)
 // La clé est un secret aléatoire de 8 caractères (26 pour les anciennes) ; elle n'est jamais stockée telle quelle :
@@ -168,7 +168,7 @@ function cleanProfiles(raw) {
   const out = {};
   for (const [code, p] of Object.entries(raw).slice(0, 20)) {
     if (!/^[A-Z2-9]{2}$/.test(code) || !p || typeof p !== 'object') continue;
-    out[code] = { name: String(p.name || '').slice(0, 20), color: String(p.color || '').slice(0, 10), favs: Array.isArray(p.favs) ? p.favs : [] };
+    out[code] = { name: String(p.name || '').slice(0, 20), color: String(p.color || '').slice(0, 10), favs: Array.isArray(p.favs) ? p.favs : [], alerts: Array.isArray(p.alerts) ? p.alerts : [] };
   }
   return out;
 }
@@ -177,7 +177,7 @@ function publicView(rec, code) {
   if (!rec.profiles) return code ? null : rec; // fiche d'avant les profils : une seule liste de favoris
   code ||= rec.main;
   const p = rec.profiles[code];
-  return p ? { name: rec.name, profile: { code, main: code === rec.main, name: p.name, color: p.color }, favs: p.favs, seen: rec.seen, updated_at: rec.updated_at } : null;
+  return p ? { name: rec.name, profile: { code, main: code === rec.main, name: p.name, color: p.color }, favs: p.favs, alerts: p.alerts || [], seen: rec.seen, updated_at: rec.updated_at } : null;
 }
 
 async function readJson(request) {

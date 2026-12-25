@@ -53,7 +53,7 @@ const store = {
   set: (k, v, id) => {
     localStorage.setItem(storeKey(k, id), JSON.stringify(v));
     sync.notifyPrefsChanged(); // + envoi au compte si connecté
-    if (k === 'favMovies' || k === 'seen') scheduleProfile(); // + profil partagé avec les amis, s'il existe
+    if (['favMovies', 'seen', 'alerts', 'alertsOn'].includes(k)) scheduleProfile(); // + profil partagé avec les amis, s'il existe
   },
 };
 
@@ -3313,7 +3313,7 @@ function replaceLocalPrefs(prefs) {
 }
 
 // ------------------------------------------------------------------ Amis : profils partagés sur invitation
-// Chacun peut publier un profil en lecture seule (pseudo, favoris, films vus et notes) sous un lien
+// Chacun peut publier un profil en lecture seule (pseudo, favoris, alertes, films vus et notes) sous un lien
 // aléatoire. Ouvrir le lien d'un ami (#follow=…) propose de le suivre ; en acceptant, on publie aussi
 // son propre profil et l'ami nous suit en retour (suivi réciproque). Nécessite un compte synchronisé.
 // pc.profile = { name, share, shared, codes } (mon pseudo, mon code, numéros des profils partagés, 2 caractères de chacun)
@@ -3355,7 +3355,7 @@ let invite = FOLLOW_SHARE ? { share: FOLLOW_SHARE } : null; // invitation reçue
 let friendQr = null; // QR code affiché : { link, svg }
 let friendsMsg = '';
 let friendsOk = ''; // message de réussite (invitation acceptée…)
-const friendTab = new Map(); // onglet choisi pour chaque ami : 'fav' (par défaut) ou 'seen'
+const friendTab = new Map(); // onglet choisi pour chaque ami : 'fav' (par défaut), 'seen' ou 'alert'
 const friendOpen = new Set(); // fiches d'amis dépliées (gardées d'un rendu à l'autre)
 
 // Infos des films en favori (gardées même quand le film quitte l'affiche)
@@ -3375,6 +3375,11 @@ function favEntries(profile) {
   return out;
 }
 
+// Films en alerte du profil, le dernier ajouté en premier (rien si les alertes sont désactivées)
+const alertEntries = (profile) => (state.alertsOn ? Object.entries(store.get('alerts', {}, profile)) : [])
+  .map(([id, a]) => ({ id, title: a.title, year: a.year || null, directors: a.directors || [], poster: a.poster || null, at: a.at }))
+  .sort((a, b) => String(b.at).localeCompare(String(a.at)));
+
 let profileTimer;
 function scheduleProfile() {
   clearTimeout(profileTimer);
@@ -3387,7 +3392,7 @@ async function publishProfile() {
   const ids = sharedIds(prof), many = profiles().length > 1;
   const pub = Object.fromEntries(ids.map((id) => {
     const p = profileOf(id);
-    return [prof.codes[id], { name: many ? p.name : '', color: p.color, favs: favEntries(id) }]; // un seul profil : le pseudo suffit
+    return [prof.codes[id], { name: many ? p.name : '', color: p.color, favs: favEntries(id), alerts: alertEntries(id) }]; // un seul profil : le pseudo suffit
   }));
   const { share } = await friendsApi(`/profile/${sync.syncState().key}`, 'PUT', { name: prof.name, seen: state.seen, profiles: pub, main: ids.includes('01') ? prof.codes['01'] : null });
   if (share !== prof.share) store.set('profile', { ...store.get('profile', prof), share });
@@ -3460,7 +3465,7 @@ async function loadFriends() {
 
 const starsText = (n) => (n ? '★'.repeat(n) + '☆'.repeat(5 - n) : '');
 function friendFilms(list, kind) {
-  if (!list.length) return `<p class="hint friend-empty">${kind === 'fav' ? 'Aucun favori.' : 'Aucun film vu.'}</p>`;
+  if (!list.length) return `<p class="hint friend-empty">${{ fav: 'Aucun favori.', seen: 'Aucun film vu.', alert: 'Aucune alerte.' }[kind]}</p>`;
   return `<ul class="friend-films">${list.map((f) => `<li>
       <span class="seen-poster" style="background-image:url('${POSTER(f.poster)}')"></span>
       <div><a href="${FILM_URL(f.allocineId || f.id)}" target="_blank" rel="noopener"><b>${esc(f.title)}</b></a>
@@ -3496,7 +3501,7 @@ function renderFriends() {
     else {
       const who = pub ? `<b>${esc(pub.name)}</b>` : 'Quelqu’un';
       html += `<section class="friend-invite">
-        <p>${who} vous invite à suivre son profil${pub?.profile?.name ? ` « ${esc(pub.profile.name)} »` : ''} : ses films favoris et ses films vus, avec ses notes.</p>
+        <p>${who} vous invite à suivre son profil${pub?.profile?.name ? ` « ${esc(pub.profile.name)} »` : ''} : ses films favoris, ses alertes et ses films vus, avec ses notes.</p>
         <p class="hint">En acceptant, vous partagez aussi les vôtres avec ${pub ? esc(pub.name) : 'cette personne'}${hasAccount() ? '' : ' (un compte synchronisé est créé pour cela, sans e-mail ni mot de passe)'}.</p>
         ${picker}${prof ? '' : askName('friendName')}
         <div class="btns"><button class="btn primary" data-f="accept">Suivre et partager mon profil</button><button class="btn" data-f="dismiss">Refuser</button></div>
@@ -3513,12 +3518,12 @@ function renderFriends() {
       ${picker}${askName('friendName')}
       <div class="btns"><button class="btn" data-f="create">Créer mon compte et mon lien d’invitation</button></div>`;
   } else if (!prof) {
-    html += `<p class="hint">Choisissez un pseudo : vos amis le verront avec vos favoris et vos films vus.</p>
+    html += `<p class="hint">Choisissez un pseudo : vos amis le verront avec vos favoris, vos alertes et vos films vus.</p>
       ${picker}${askName('friendName')}
       <div class="btns"><button class="btn" data-f="create">Créer mon lien d’invitation</button></div>`;
   } else if (many) {
     const on = !!prof.share && sharedIds(prof).includes(pick.id);
-    html += `<p>Votre pseudo : <b>${esc(prof.name)}</b>. Vos amis voient les favoris du profil partagé et vos films vus.</p>
+    html += `<p>Votre pseudo : <b>${esc(prof.name)}</b>. Vos amis voient les favoris et les alertes du profil partagé, et vos films vus.</p>
       ${picker}
       ${on ? `<p class="hint">Envoyez ce lien aux personnes de votre choix : en l’ouvrant, elles pourront suivre ce profil et vous les suivrez en retour.</p>
       <input class="friend-link" readonly aria-label="Lien d’invitation" value="${esc(followLink(shareOf(prof, pick.id)))}" />
@@ -3543,10 +3548,11 @@ function renderFriends() {
     const tab = friendTab.get(f.share) || 'fav';
     return `<details class="friend" data-share="${f.share}"${friendOpen.has(f.share) ? ' open' : ''}>
       <summary>${pub?.profile?.name ? `<i class="prof-dot" style="--c:${colorOf(pub.profile)}"></i>` : ''}<b>${esc(pub ? friendLabel(pub) : f.name)}</b><small>${gone ? 'n’est plus partagé' : pub ? `${favs.length} favori${favs.length > 1 ? 's' : ''} · ${seen.length} vu${seen.length > 1 ? 's' : ''}` : 'chargement…'}</small></summary>
-      ${pub ? `<div class="seg friend-tabs" role="tablist" aria-label="Films de ${esc(pub.name)}">${[['fav', 'Favoris'], ['seen', 'Vus']].map(([k, label]) =>
+      ${pub ? `<div class="seg friend-tabs" role="tablist" aria-label="Films de ${esc(pub.name)}">${[['fav', 'Favoris'], ['seen', 'Vus'], ['alert', 'Alertes']].map(([k, label]) =>
         `<button type="button" role="tab" data-f="tab" data-tab="${k}" aria-selected="${tab === k}"${tab === k ? ' class="on"' : ''}>${label}</button>`).join('')}</div>
       <div role="tabpanel" data-list="fav"${tab === 'fav' ? '' : ' hidden'}>${friendFilms(favs, 'fav')}</div>
-      <div role="tabpanel" data-list="seen"${tab === 'seen' ? '' : ' hidden'}>${friendFilms(seen, 'seen')}</div>` : ''}
+      <div role="tabpanel" data-list="seen"${tab === 'seen' ? '' : ' hidden'}>${friendFilms(seen, 'seen')}</div>
+      <div role="tabpanel" data-list="alert"${tab === 'alert' ? '' : ' hidden'}>${friendFilms(pub.alerts || [], 'alert')}</div>` : ''}
       <div class="btns"><button class="btn" data-f="unfollow">Ne plus suivre</button></div>
     </details>`;
   }).join('');
@@ -3565,7 +3571,7 @@ async function onFriendsClick(e) {
   const b = e.target.closest('[data-f]');
   if (!b) return;
   const act = b.dataset.f;
-  if (act === 'tab') { // Favoris / Vus : sur place, sans redessiner le panneau
+  if (act === 'tab') { // Favoris / Vus / Alertes : sur place, sans redessiner le panneau
     const box = b.closest('.friend'), tab = b.dataset.tab;
     friendTab.set(box.dataset.share, tab);
     for (const t of box.querySelectorAll('[data-tab]')) { t.classList.toggle('on', t === b); t.setAttribute('aria-selected', t === b); }
