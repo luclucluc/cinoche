@@ -39,7 +39,7 @@ const fold = (s) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toL
 // Profils (avec un compte) : chacun a sa couleur, ses favoris et ses filtres ; films vus et réglages sont communs.
 // pc.profiles = [{ id: '01', name, color }]. Les clés du profil 01 gardent leur nom d'origine (pc.favMovies…),
 // celles des autres sont préfixées (pc.p02.favMovies…) : rien à convertir pour qui n'a qu'un profil.
-// Réglages d'affichage et masquages, propres à chaque profil (Compte → Affichage et Masquages)
+// Réglages d'affichage et masquages, propres à chaque profil (Réglages → Affichage et Masquages)
 const SETTINGS = ['textSize', 'showOrder', 'ratings', 'ratingsOrder', 'sortRating', 'alertsOn', 'hiddenControls', 'controlsOrder', 'hiddenPeople', 'hiddenChains'];
 const PER_PROFILE = new Set([...SETTINGS, 'favMovies', 'alerts', 'favs', 'version', 'zone', 'geo', 'radius', 'cinemas', 'cards', 'tab', 'hours', 'langs', 'genres', 'formats']);
 const PROFILE_COLORS = { // assez foncées pour porter du texte blanc
@@ -64,7 +64,16 @@ function profiles() {
   return Array.isArray(l) && l.length ? l : [{ id: '01', name: 'Profil 1', color: 'noir' }];
 }
 const profileOf = (id) => profiles().find((p) => p.id === id);
-const colorOf = (p) => (PROFILE_COLORS[p?.color] || PROFILE_COLORS.noir)[1];
+// Couleur suggérée (son nom) ou choisie librement (#rrggbb). Celle d'un ami vient du serveur : rien d'autre n'est accepté
+const isHex = (c) => /^#[0-9a-f]{6}$/.test(c);
+const colorOf = (p) => (isHex(p?.color) ? p.color : (Object.hasOwn(PROFILE_COLORS, p?.color) ? PROFILE_COLORS[p.color] : PROFILE_COLORS.noir)[1]);
+// Trop claire, le texte blanc des boutons y serait illisible : on la fonce juste assez, en gardant sa teinte
+function readableColor(hex) {
+  let rgb = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  const lum = () => rgb.map((v) => (v /= 255) <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4).reduce((t, v, i) => t + v * [.2126, .7152, .0722][i], 0);
+  while (1.05 / (lum() + .05) < 3.9) rgb = rgb.map((v) => v * .97);
+  return '#' + rgb.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('');
+}
 // Profil affiché : retenu par appareil (jamais synchronisé, sinon un appareil changerait la page de l'autre)
 const ACTIVE_KEY = 'pcsync.profile';
 {
@@ -169,8 +178,8 @@ const sortOptions = () => [
   ['year', 'Année (récent → ancien)'],
   ['title', 'Titre A → Z'],
 ];
-// Notes affichées (réglable dans Compte) ; toutes par défaut
-// Ordre des notes, réglable dans Compte → Affichage → Notes (le tableau RATINGS est trié sur place)
+// Notes affichées (réglable dans Réglages) ; toutes par défaut
+// Ordre des notes, réglable dans Réglages → Affichage → Notes (le tableau RATINGS est trié sur place)
 const RATINGS_BASE = RATINGS.map((r) => r.key);
 const SETTING_DEFAULTS = { textSize: 'm', showOrder: 'time', ratings: RATINGS_BASE, sortRating: null, alertsOn: true };
 const setting = (k, id = profileId) => store.get(k, SETTING_DEFAULTS[k] ?? (k === 'sortRating' ? null : []), id);
@@ -192,7 +201,7 @@ function applyRatingsOrder() {
 }
 applyRatingsOrder();
 const visibleRatings = () => RATINGS.filter((r) => state.showRatings.has(r.key));
-// Tri par défaut : « Plus de cinémas », ou la note choisie dans Compte → Affichage → Notes → Classer les films par note
+// Tri par défaut : « Plus de cinémas », ou la note choisie dans Réglages → Affichage → Notes → Classer les films par note
 // (si elle est toujours affichée)
 const defaultSort = () => (state.sortRating && state.showRatings.has(state.sortRating) ? state.sortRating : 'copies');
 
@@ -411,7 +420,7 @@ const FILTERS = {
 // ------------------------------------------------------------------ Mobile : pastilles de filtre en bas d'écran
 // Blanches tant qu'aucun choix n'est fait, noires dès qu'un choix est défini ; le menu s'ouvre au-dessus.
 const MCHIPS_BASE = ['zone', 'hours', 'tab', 'cinemas', 'cards', 'genres', 'langs', 'formats', 'version'];
-// Ordre des boutons, réglable dans Compte → Affichage → Boutons affichés (le PDF reste toujours au bout)
+// Ordre des boutons, réglable dans Réglages → Affichage → Boutons affichés (le PDF reste toujours au bout)
 const orderedKeys = (keys, o = setting('controlsOrder')) => {
   const rank = (k) => (o.includes(k) ? o.indexOf(k) : 100 + (MCHIPS_BASE.includes(k) ? MCHIPS_BASE.indexOf(k) : 50 + keys.indexOf(k))); // par défaut : l'ordre de la barre
   return [...keys].sort((a, b) => rank(a) - rank(b));
@@ -1518,7 +1527,7 @@ function bindControls() {
   $('#qClear').addEventListener('pointerdown', (e) => e.preventDefault());
   $('#qClear').onclick = () => { $('#q').value = ''; $('#qClear').hidden = true; state.q = ''; render(); $('#q').focus(); };
   // Mobile : la croix referme la recherche et l'efface. Au relâchement seulement : refermée dès l'appui, elle laisserait
-  // sa place au bouton Compte, qui recevrait le toucher
+  // sa place au bouton Réglages, qui recevrait le toucher
   $('#searchClose').addEventListener('pointerdown', (e) => e.preventDefault());
   $('#searchClose').onclick = () => {
     if ($('#q').value) { $('#q').value = ''; $('#qClear').hidden = true; state.q = ''; render(); }
@@ -1750,7 +1759,7 @@ let hiddenSeen = new Set(); // films masqués par les préférences dans la sél
 
 let current = { shows: [], byKey: new Map() };
 
-// Boutons de la colonne de filtres que l'on peut masquer (Compte → Affichage)
+// Boutons de la colonne de filtres que l'on peut masquer (Réglages → Affichage)
 const CONTROLS = [
   ['tab', 'Sélection'], ['hours', 'Heures'], ['zone', 'Lieu'], ['cinemas', 'Cinémas'], ['cards', 'Cartes'],
   ['langs', 'Langues'], ['genres', 'Genres'], ['formats', 'Format'], ['version', 'VO / VF'], ['pdf', 'Télécharger le PDF'], // Liste / Carte : toujours disponible
@@ -2100,7 +2109,7 @@ function bookmark(m) {
 
 // ------------------------------------------------------------------ Alertes
 // Cloche sous le signet des films qui ne sont pas à l'affiche. Dès qu'un film en alerte a une séance, il garde sa cloche
-// (pour la retirer) et passe tout en haut de la liste, sur fond noir. Propres à chaque profil ; Compte → Affichage les désactive.
+// (pour la retirer) et passe tout en haut de la liste, sur fond noir. Propres à chaque profil ; Réglages → Affichage les désactive.
 const hasAlerts = () => state.alertsOn && Object.keys(state.alerts).length > 0;
 const isAlert = (id) => state.alertsOn && !!state.alerts[id];
 const BELL = '<path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z" /><path d="M10 21h4" />';
@@ -2176,12 +2185,12 @@ async function askPush() {
     if (!b) return;
     localStorage.setItem(PUSH_ASKED, '1');
     el.remove();
-    if (b.classList.contains('yes')) await enablePush().catch(() => alert('Activation impossible pour le moment. Réessayez dans Compte → Affichage → Alertes.'));
+    if (b.classList.contains('yes')) await enablePush().catch(() => alert('Activation impossible pour le moment. Réessayez dans Réglages → Affichage → Alertes.'));
     renderPush();
   };
   document.body.append(el);
 }
-// Compte → Affichage → Alertes
+// Réglages → Affichage → Alertes
 async function renderPush(note = '') {
   const box = $('#pushBox');
   if (!scopeIds().some((id) => setting('alertsOn', id)) || !await loadPushKey()) { box.innerHTML = ''; return; }
@@ -3153,7 +3162,7 @@ function selectTheater(id) {
 const PREFS_APP = 'paris-cine';
 const CODE_PREFIX = 'PC1:';
 
-// Volets latéraux (Compte, Films vus) : glissent depuis la droite, voile en fondu
+// Volets latéraux (Réglages, Films vus) : glissent depuis la droite, voile en fondu
 const PANEL_MS = 320;
 function showPanel(panel, overlay) {
   clearTimeout(panel._hideTimer);
@@ -3199,7 +3208,7 @@ function people() {
 }
 
 // Profils que règlent Affichage et Masquages : « Tous » (par défaut) ou un seul
-// Choix segmentés de Compte et Amis : le cadre blanc glisse de l'ancien choix au nouveau.
+// Choix segmentés de Réglages et Amis : le cadre blanc glisse de l'ancien choix au nouveau.
 // Position relevée avant le clic puis comparée après : marche aussi quand le panneau est redessiné.
 function slideSegs(panel) {
   const read = () => [...panel.querySelectorAll('.seg')].map((seg) => {
@@ -3329,7 +3338,7 @@ function loadProfile(id) {
   dropGoneCinemas();
   for (const k of state.hiddenControls) if (FILTERS[k] && isActive(k)) resetControl(k); // pas de filtre actif invisible
 }
-// Barre d'état du téléphone : comme la barre du haut, ou noire sous l'en-tête de Compte, Amis et Films vus
+// Barre d'état du téléphone : comme la barre du haut, ou noire sous l'en-tête de Réglages, Amis et Films vus
 function paintStatusBar() {
   const panel = ['#prefs', '#seenPanel', '#friendsPanel'].some((id) => $(id).classList.contains('open'));
   $('meta[name="theme-color"]').content = panel ? '#000000' : document.documentElement.style.getPropertyValue('--top') || '#000000';
@@ -3355,15 +3364,100 @@ function profilesHtml() {
   if (!hasAccount() && list.length < 2) return '<p class="hint">Avec un compte synchronisé, vous pouvez créer plusieurs profils, chacun avec sa couleur, ses favoris, ses filtres et ses réglages. Créez d’abord un compte ci-dessus.</p>';
   return `<p class="hint">Chaque profil a sa page, avec sa couleur, ses favoris, ses filtres et ses réglages. Les films vus sont communs à tous.${list.length > 1 ? '<span class="touch-only"> Glissez sur le côté pour passer de l’un à l’autre.</span>' : ''}</p>
     <ul class="prof-list">${list.map((p) => `<li class="prof-row" data-id="${p.id}" data-k="${p.id}">
-      <input value="${esc(p.name)}" maxlength="20" aria-label="Nom du profil" autocomplete="off" />${list.length > 1 ? '<span class="ctl-drag" aria-label="Déplacer" title="Faire glisser pour changer l’ordre">≡</span>' : ''}
-      <div class="prof-colors" role="group" aria-label="Couleur">${Object.entries(PROFILE_COLORS).map(([k, [label, c]]) => `<button type="button" data-color="${k}" style="--c:${c}" title="${label}" aria-label="${label}" aria-pressed="${p.color === k}"${p.color === k ? ' class="on"' : ''}></button>`).join('')}</div>
-      ${list.length > 1 ? '<button type="button" class="btn danger" data-prof="del">Supprimer</button>' : ''}</li>`).join('')}</ul>
+      <button type="button" class="prof-color${p.color ? '' : ' unset'}" data-prof="color" style="--c:${colorOf(p)}" aria-label="Couleur du profil" title="Couleur du profil" aria-haspopup="dialog" aria-expanded="false"></button>
+      <input value="${esc(p.name)}" maxlength="20" aria-label="Nom du profil" autocomplete="off" />
+      ${list.length > 1 ? `<button type="button" class="prof-del" data-prof="del" aria-label="Supprimer le profil ${esc(p.name)}" title="Supprimer le profil"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l.8 12.5h9.4L17.5 7M10.2 10.5v5.5M13.8 10.5v5.5" /></svg></button>
+      <span class="ctl-drag" aria-label="Déplacer" title="Faire glisser pour changer l’ordre">≡</span>` : ''}</li>`).join('')}</ul>
     ${canAddProfile() ? '<div class="btns"><button type="button" class="btn" data-prof="add">+ Ajouter un profil</button></div>' : ''}`;
 }
 let profHtml = '';
+// Sélecteur de couleur : les couleurs suggérées, puis une couleur libre (teinte, saturation et luminosité)
+function hexToHsv(hex) {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255), max = Math.max(r, g, b), d = max - Math.min(r, g, b);
+  const h = !d ? 0 : max === r ? ((g - b) / d + 6) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return { h: h * 60, s: max ? d / max : 0, v: max };
+}
+function hsvToHex({ h, s, v }) {
+  return '#' + [5, 3, 1].map((n) => { const k = (n + h / 60) % 6; return Math.round((v - v * s * Math.max(0, Math.min(k, 4 - k, 1))) * 255).toString(16).padStart(2, '0'); }).join('');
+}
+let closeColorPicker = () => {};
+function openColorPicker(btn, current, preview, save) {
+  const again = btn.getAttribute('aria-expanded') === 'true';
+  closeColorPicker();
+  if (again) return; // second toucher : ferme
+  const pop = document.createElement('div');
+  pop.className = 'color-pop';
+  pop.setAttribute('role', 'dialog');
+  pop.setAttribute('aria-label', 'Couleur du profil');
+  pop.innerHTML = `<div class="color-list">${Object.entries(PROFILE_COLORS).map(([k, [label, c]]) => `<button type="button" data-color="${k}" style="--c:${c}" title="${label}" aria-label="${label}"></button>`).join('')}</div>
+    <div class="color-area" tabindex="0" role="slider" aria-label="Saturation et luminosité" aria-valuenow="0"><i></i></div>
+    <input class="color-hue" type="range" min="0" max="359" step="1" aria-label="Teinte" />`;
+  btn.after(pop);
+  btn.setAttribute('aria-expanded', 'true');
+  const area = pop.querySelector('.color-area'), hue = pop.querySelector('.color-hue');
+  let hsv = hexToHsv(current);
+  const paint = (color) => {
+    hue.value = hsv.h;
+    pop.style.setProperty('--h', hsv.h);
+    pop.style.setProperty('--x', hsv.s * 100 + '%');
+    pop.style.setProperty('--y', (1 - hsv.v) * 100 + '%');
+    pop.style.setProperty('--c', color || current);
+    area.setAttribute('aria-valuenow', Math.round(hsv.v * 100));
+    area.setAttribute('aria-valuetext', `saturation ${Math.round(hsv.s * 100)} %, luminosité ${Math.round(hsv.v * 100)} %`);
+    for (const b of pop.querySelectorAll('[data-color]')) b.classList.toggle('on', PROFILE_COLORS[b.dataset.color][1] === color);
+  };
+  const free = () => readableColor(hsvToHex(hsv)), show = () => { paint(free()); preview(free()); };
+  paint(btn.classList.contains('unset') ? '' : current); // rien de choisi : aucune suggestion cochée
+  pop.querySelector('.color-list').onclick = (e) => {
+    const k = e.target.closest('[data-color]')?.dataset.color;
+    if (!k) return;
+    const c = PROFILE_COLORS[k][1];
+    hsv = hexToHsv(c);
+    paint(c);
+    preview(c);
+    save(k);
+  };
+  hue.oninput = () => {
+    hsv.h = +hue.value;
+    if (hsv.s < .05 || hsv.v < .05) Object.assign(hsv, { s: .8, v: .7 }); // depuis un noir ou un gris, la teinte ne se verrait pas
+    show();
+  };
+  hue.onchange = () => save(free());
+  const at = (e) => {
+    const b = area.getBoundingClientRect(), in01 = (x) => Math.min(1, Math.max(0, x));
+    hsv.s = in01((e.clientX - b.left) / b.width);
+    hsv.v = 1 - in01((e.clientY - b.top) / b.height);
+    show();
+  };
+  area.onpointerdown = (e) => { area.setPointerCapture(e.pointerId); at(e); area.onpointermove = at; };
+  area.onpointerup = area.onpointercancel = () => { if (area.onpointermove) save(free()); area.onpointermove = null; };
+  area.onkeydown = (e) => {
+    const d = { ArrowLeft: [-.05, 0], ArrowRight: [.05, 0], ArrowUp: [0, .05], ArrowDown: [0, -.05] }[e.key];
+    if (!d) return;
+    e.preventDefault();
+    hsv.s = Math.min(1, Math.max(0, hsv.s + d[0]));
+    hsv.v = Math.min(1, Math.max(0, hsv.v + d[1]));
+    show();
+    save(free());
+  };
+  const outside = (e) => { if (!pop.contains(e.target) && !btn.contains(e.target)) closeColorPicker(); };
+  const esc = (e) => { if (e.key === 'Escape') { e.stopPropagation(); closeColorPicker(); btn.focus(); } }; // ferme le sélecteur, pas le panneau
+  document.addEventListener('pointerdown', outside, true);
+  document.addEventListener('keydown', esc, true);
+  closeColorPicker = () => {
+    document.removeEventListener('pointerdown', outside, true);
+    document.removeEventListener('keydown', esc, true);
+    pop.remove();
+    btn.setAttribute('aria-expanded', 'false');
+    closeColorPicker = () => {};
+  };
+  pop.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+}
 function renderProfiles() {
   const html = profilesHtml();
-  if (html !== profHtml) $('#profBody').innerHTML = profHtml = html; // inchangé : on ne coupe pas une saisie en cours
+  if (html === profHtml) return;
+  closeColorPicker();
+  $('#profBody').innerHTML = profHtml = html; // inchangé : on ne coupe pas une saisie en cours
 }
 function saveProfiles(list) {
   store.set('profiles', list);
@@ -3375,6 +3469,7 @@ function bindProfiles() {
   box.addEventListener('change', (e) => {
     const row = e.target.closest('.prof-row');
     if (!row) return;
+    if (e.target.closest('.color-pop')) return;
     const name = e.target.value.trim() || profileOf(row.dataset.id).name;
     e.target.value = name;
     edit(row.dataset.id, { name });
@@ -3382,17 +3477,30 @@ function bindProfiles() {
     paintProfile();
   });
   box.addEventListener('click', (e) => {
-    const row = e.target.closest('.prof-row'), color = e.target.closest('[data-color]'), act = e.target.closest('[data-prof]')?.dataset.prof;
-    if (color) edit(row.dataset.id, { color: color.dataset.color });
-    else if (act === 'add') {
+    if (e.target.closest('.color-pop')) return; // sélecteur : gère ses propres clics
+    const row = e.target.closest('.prof-row'), act = e.target.closest('[data-prof]')?.dataset.prof;
+    if (act === 'color') {
+      const b = e.target.closest('.prof-color'), id = row.dataset.id;
+      openColorPicker(b, colorOf(profileOf(id)), (c) => { // aperçu
+        b.style.setProperty('--c', c);
+        b.classList.remove('unset');
+        if (id === profileId) document.documentElement.style.setProperty('--key', c);
+      }, (color) => {
+        edit(id, { color });
+        profHtml = profilesHtml(); // la page est déjà à jour : le sélecteur reste ouvert
+        render();
+      });
+      return;
+    }
+    if (act === 'add') {
       if (!canAddProfile()) return;
-      const list = profiles(), used = new Set(list.map((p) => p.color));
+      const list = profiles();
       // numéro jamais réutilisé : il désigne aussi les 2 caractères du lien d'ami (pc.profile.codes)
       const n = Math.max(store.get('profileSeq', 1), ...list.map((p) => +p.id)) + 1;
       store.set('profileSeq', n);
       copySettings(profileId, String(n).padStart(2, '0')); // part des réglages du profil affiché
       localStorage.setItem(OWN_SETTINGS, '1');
-      saveProfiles([...list, { id: String(n).padStart(2, '0'), name: `Profil ${n}`, color: Object.keys(PROFILE_COLORS).find((c) => !used.has(c)) || 'noir' }]);
+      saveProfiles([...list, { id: String(n).padStart(2, '0'), name: `Profil ${n}`, color: '' }]); // pas encore choisie : pastille arc-en-ciel, et noir dans l'interface
     } else if (act === 'del') {
       const id = row.dataset.id;
       if (!confirm(`Supprimer le profil « ${profileOf(id).name} », ses favoris, ses filtres et ses réglages ?\nLes films vus sont conservés.`)) return;
@@ -3857,7 +3965,7 @@ function renderSync(st = sync.syncState()) {
     // Sous la clé, pastille de synchronisation : le picto relance l'échange (récupère la version en ligne, puis envoie celle d'ici)
     html = `<p class="hint">Vos préférences (y compris votre position enregistrée) suivent sur tous les appareils où vous utilisez cette clé.</p>
       <div class="sync-key"><code>${esc(sync.formatKey(st.key))}</code><button type="button" data-sync="copy-key" aria-label="Copier la clé" title="Copier la clé">${COPY_ICON}</button><button type="button" data-sync="copy-link" aria-label="Copier le lien" title="Copier le lien"><svg class="i-copy" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4.2 4.2 0 0 0 6 0l3-3a4.2 4.2 0 0 0-6-6l-1.2 1.2" /><path d="M14 10a4.2 4.2 0 0 0-6 0l-3 3a4.2 4.2 0 0 0 6 6l1.2-1.2" /></svg><svg class="i-ok" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg></button></div>
-      <p class="hint"><b>Gardez cette clé</b> : c’est le seul moyen de retrouver vos préférences. Pour ajouter un appareil, copiez-la et collez-la dans Compte sur cet appareil, ou ouvrez-y le lien.</p>
+      <p class="hint"><b>Gardez cette clé</b> : c’est le seul moyen de retrouver vos préférences. Pour ajouter un appareil, copiez-la et collez-la dans Réglages → Compte sur cet appareil, ou ouvrez-y le lien.</p>
       ${st.shortened ? '<p class="hint"><b>Voici votre nouvelle clé courte.</b> L’ancienne reste valable : vos autres appareils et vos amis n’ont rien à changer.</p>' : ''}
       ${sync.isLongKey(st.key) ? `<p class="hint">Cette clé est longue : vous pouvez en obtenir une de 8 caractères. L’ancienne restera valable et vous gardez vos amis.</p>
       <div class="btns"><button class="btn" data-sync="shorten"${st.busy ? ' disabled' : ''}>Obtenir une clé courte</button></div>${st.keyError ? `<p class="hint sync-error">${esc(st.keyError)}</p>` : ''}` : ''}
@@ -3921,7 +4029,7 @@ function bindSync() {
   renderSync();
 }
 
-// Onglets du volet Compte
+// Onglets du volet Réglages
 function setPrefsTab(name) {
   for (const b of document.querySelectorAll('#prefsTabs [data-ptab]')) {
     const on = b.dataset.ptab === name;

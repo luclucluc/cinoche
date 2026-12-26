@@ -54,7 +54,7 @@ a { color: inherit; }
 body { padding-top: var(--header-h, 0px); }
 :root, #results, .cube-face {
   /* Trois tailles de texte seulement */
-  /* Taille du texte réglable (Compte → Affichage) : --fs-k multiplie les trois tailles */
+  /* Taille du texte réglable (Réglages → Affichage) : --fs-k multiplie les trois tailles */
   --fs-title: calc(20px * var(--fs-k)); --fs-text: calc(13px * var(--fs-k)); --fs-small: calc(11px * var(--fs-k));
 }
 :root { --side: 20%; --gutter: 16px; } /* grille de 10 colonnes : la colonne de filtres en occupe 2 */
@@ -570,6 +570,7 @@ body.no-scroll { overflow: hidden; }
 .prefs-tabs button { flex: 1 1 0; border: 0; border-radius: 8px 8px 0 0 !important; background: var(--hair); padding: 8px 6px; font-size: var(--fs-text); color: var(--ink); }
 .prefs-tabs button + button { border-left: 1px solid var(--line); } /* collés, séparés par un filet */
 .prefs-tabs button:not(.on) { background-image: linear-gradient(to top, rgba(0, 0, 0, .07), rgba(0, 0, 0, .02) 5px, transparent 10px); } /* ombre au pied : l'onglet actif passe devant */
+.prefs-tabs button:not(.on) { box-shadow: inset 0 -1px #a8a398; } /* bord haut du contenu, ouvert sous l'onglet actif */
 .prefs-tabs button:hover { background-color: #dedbd4; }
 .prefs-tabs button.on { background: var(--bg); font-weight: 600; }
 .prefs h3 { margin: 0 0 10px; font-size: var(--fs-small); font-weight: 500; color: var(--muted); }
@@ -1409,13 +1410,9 @@ html { touch-action: manipulation; } /* pas de zoom par double appui */
 @media (max-width: 860px) { .ptabs { display: none; } }
 .prof-dot { flex: none; display: inline-block; width: 10px; height: 10px; border-radius: 50% !important; background: var(--c); }
 /* Compte → Profils : nom, couleur, suppression */
-.prof-list { list-style: none; margin: 0 0 12px; padding: 0; }
-.prof-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--hair); }
-.prof-row input { grid-column: 1 / -1; width: 100%; padding: 6px 9px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); outline: 0; }
-.prof-colors { display: flex; gap: 4px; }
-.prof-colors button { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; background: none; }
-.prof-colors button::before { content: ''; width: 20px; height: 20px; border-radius: 50% !important; background: var(--c); }
-.prof-colors button.on::before { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--c); }
+.prof-list { list-style: none; margin: 12px 0; padding: 0; border-top: 1px solid var(--hair); }
+.prof-row { position: relative; display: flex; gap: 8px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--hair); }
+.prof-row > input { flex: 1; min-width: 0; width: 0; padding: 6px 9px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); outline: 0; }
 /* Amis : choix du profil à partager */
 .share-pick { margin: 0 0 10px; }
 .friend summary .prof-dot { align-self: center; }
@@ -1514,7 +1511,7 @@ html { touch-action: manipulation; } /* pas de zoom par double appui */
 :is(#prefs, #friendsPanel) .btn:not(.primary):hover { background: var(--hover); }
 :is(#prefs, #friendsPanel) .btn.danger, :is(#prefs, #friendsPanel) .btn.danger:hover { color: #c62828; border-color: #c62828; }
 /* Champs de texte : même hauteur contenue que les boutons */
-#prefs :is(.addr, .sync-form, .prof-row) input { padding: 3px 9px; }
+#prefs :is(.addr, .sync-form) input { padding: 3px 9px; }
 #friendsPanel :is(.friend-name input, .friend-link) { padding: 5px 9px; }
 #prefs .sync-key code { padding: 6px 9px; }
 
@@ -1545,11 +1542,11 @@ html { touch-action: manipulation; } /* pas de zoom par double appui */
 :is(#prefs, #friendsPanel) .seg button.on::before { content: ''; position: absolute; z-index: -1; top: 0; bottom: 0; left: 0; width: 100%; border-radius: 4px; background: var(--active); box-shadow: 0 1px 2px rgba(0, 0, 0, .18); }
 @media (min-width: 861px) { #scopeBox { padding-left: 20px; padding-right: 20px; } }
 /* Compte et Amis : champs et cases dans le style des choix segmentés (fond beige foncé, sans contour) */
-#prefs :is(.addr input, .sync-form input, .prof-row input, textarea, .sync-key code),
+#prefs :is(.addr input, .sync-form input, .prof-row > input, textarea, .sync-key code),
 #friendsPanel :is(.friend-name input, .friend-link) { border: 0; border-radius: 6px !important; background: var(--hair); }
-#prefs :is(.addr input, .sync-form input, .prof-row input) { padding: 4px 10px; }
+#prefs :is(.addr input, .sync-form input, .prof-row > input) { padding: 4px 10px; }
 #friendsPanel :is(.friend-name input, .friend-link) { padding: 6px 10px; }
-#prefs :is(.addr input, .sync-form input, .prof-row input, textarea):focus,
+#prefs :is(.addr input, .sync-form input, .prof-row > input, textarea):focus,
 #friendsPanel :is(.friend-name input, .friend-link):focus { outline: 1px solid var(--ink); outline-offset: 0; }
 #prefs .pop-opt input { width: 16px; height: 16px; border: 0; background: var(--hair); }
 #prefs .pop-opt input[type='checkbox'] { border-radius: 4px !important; }
@@ -1577,10 +1574,8 @@ html { touch-action: manipulation; } /* pas de zoom par double appui */
 .copy-field { position: relative; }
 #friendsPanel .copy-field .friend-link { display: block; padding-right: 44px; text-overflow: ellipsis; }
 /* Profils : poignée ≡ au bout du nom, pour changer leur ordre */
-.prof-row:has(.ctl-drag) { grid-template-columns: minmax(0, 1fr) auto 32px; }
-.prof-row:has(.ctl-drag) input { grid-column: 1 / 3; }
-.prof-row .ctl-drag { width: 44px; margin-right: -12px; }
-.prof-row:has(.ctl-drag) .btn { grid-column: 2 / -1; justify-self: end; }
+.prof-row .ctl-drag { width: 40px; margin-right: -8px; } /* moins que la marge du panneau (10 px) : au-delà, la page défile sur le côté */
+.prof-row:has(.color-pop) { z-index: 1; } /* sous les onglets collés */
 .prof-row.dragging { position: relative; z-index: 1; background: var(--bg); box-shadow: 0 2px 10px rgba(0, 0, 0, .16); }
 .prof-row.dragging .ctl-drag { cursor: grabbing; color: var(--ink); }
 /* Amis : actions principales pleines, plus grandes et centrées ; les actions en rouge gardent leur contour, sur leur propre ligne */
@@ -1591,3 +1586,24 @@ html { touch-action: manipulation; } /* pas de zoom par double appui */
 #friendsPanel .btn.primary:disabled { opacity: .4; }
 #friendsPanel .btn[data-f='qr'] { padding: 13px 32px; }
 #friendsPanel .friend-qr { margin: 2px 0 16px; }
+.prefs { overflow-x: hidden; } /* un panneau ne défile jamais sur le côté */
+/* Couleur du profil : une pastille devant le nom ouvre le sélecteur */
+.prof-color { flex: none; display: grid; place-items: center; width: 32px; height: 36px; margin-left: -4px; padding: 0; border: 0; background: none; cursor: pointer; }
+.prof-color::before { content: ''; width: 24px; height: 24px; border-radius: 50% !important; background: var(--c); }
+.prof-color.unset::before { background: conic-gradient(#e53935, #fb8c00, #fdd835, #43a047, #1e88e5, #8e24aa, #e53935); } /* couleur pas encore choisie */
+.prof-color[aria-expanded='true']::before { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--c); }
+.color-pop { position: absolute; top: calc(100% - 4px); left: 0; z-index: 5; box-sizing: border-box; width: 248px; padding: 12px; border-radius: 10px !important; background: var(--active); box-shadow: 0 6px 24px rgba(0, 0, 0, .24); }
+.color-list { display: flex; justify-content: space-between; margin: 0 -4px 10px; }
+.color-list button { display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; background: none; cursor: pointer; }
+.color-list button::before { content: ''; width: 24px; height: 24px; border-radius: 50% !important; background: var(--c); }
+.color-list button.on::before { box-shadow: 0 0 0 2px var(--active), 0 0 0 4px var(--c); }
+.color-area { position: relative; height: 130px; border-radius: 6px !important; background: linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, hsl(var(--h) 100% 50%)); touch-action: none; cursor: crosshair; }
+.color-area i { position: absolute; left: var(--x); top: var(--y); width: 20px; height: 20px; margin: -10px; box-sizing: border-box; border: 3px solid #fff; border-radius: 50% !important; background: var(--c); box-shadow: 0 0 3px rgba(0, 0, 0, .5); pointer-events: none; }
+.color-hue { -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 14px; margin: 16px 0 4px; border-radius: 7px !important; background: linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); touch-action: none; cursor: pointer; }
+.color-hue::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 22px; height: 22px; border: 3px solid #fff; border-radius: 50% !important; background: hsl(var(--h) 100% 50%); box-shadow: 0 0 3px rgba(0, 0, 0, .5); }
+.color-hue::-moz-range-thumb { box-sizing: border-box; width: 22px; height: 22px; border: 3px solid #fff; border-radius: 50%; background: hsl(var(--h) 100% 50%); }
+/* Actions sensibles : texte rouge souligné, sans gélule */
+:is(#prefs, #friendsPanel) .btn.danger, :is(#prefs, #friendsPanel) .btn.danger:hover { padding: 6px 0; border: 0; background: none; text-decoration: underline; text-underline-offset: 3px; }
+:is(#prefs, #friendsPanel) .btns:has(.danger) { gap: 4px 20px; }
+.prof-del { flex: none; display: grid; place-items: center; width: 36px; height: 36px; margin-right: -6px; padding: 0; border: 0; background: none; color: #c62828; cursor: pointer; }
+.prof-del svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
