@@ -7,11 +7,14 @@ workers_dev = true
 
 # Notifications des alertes : passages toutes les 10 min de 9 h à 9 h 50 à Paris (7 h UTC l'été, 8 h l'hiver).
 # Clé de signature : secret VAPID_JWK, transmis par worker.yml depuis les secrets GitHub, jamais dans le dépôt.
+# Les trois autres lancent la mise à jour du programme sur GitHub, plus ponctuellement que ses propres crons :
+# mêmes horaires (UTC) que .github/workflows/deploy.yml et que UPDATES dans src/index.js. Jeton : secret DISPATCH_TOKEN.
 [triggers]
-crons = ["*/10 7,8 * * *"]
+crons = ["*/10 7,8 * * *", "30 3 * * *", "0 19 * * MON", "0 15 * * TUE"]
 
 [vars]
 SITE = "https://luclucluc.github.io/cinoche/"
+REPO = "luclucluc/cinoche"
 
 [[kv_namespaces]]
 binding = "PREFS"
