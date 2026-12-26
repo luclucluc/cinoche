@@ -41,22 +41,22 @@ Seuls appels externes depuis le navigateur : le fond de carte OpenStreetMap, Lea
 
 ## Compte synchronisé (facultatif)
 
-Dans **Compte → Données → Stockage des préférences**, chacun choisit :
+Dans **Réglages → Compte → Stockage des préférences**, chacun choisit :
 - **Dans ce navigateur** (par défaut) : rien ne quitte le navigateur ;
 - **Compte synchronisé** : sans e-mail ni mot de passe, une **clé secrète** de 8 caractères (`XXXX-XXXX` ; les anciennes, de 26, restent valables) donne accès aux préférences sur tous les navigateurs et appareils : profils, favoris, films vus, masquages, notes, boutons affichés, cartes, position…
-  - une ancienne clé de 26 caractères peut obtenir une clé courte (Compte) : elle renvoie au même compte (`al:<empreinte>` dans KV), sans déplacer les données ni changer le lien d’amis, et l’ancienne reste valable ;
+  - une ancienne clé de 26 caractères peut obtenir une clé courte (Réglages → Compte) : elle renvoie au même compte (`al:<empreinte>` dans KV), sans déplacer les données ni changer le lien d’amis, et l’ancienne reste valable ;
   - *Créer un compte* génère la clé ; on l'ajoute sur un autre appareil en la saisissant ou en ouvrant le lien `#sync=…` ;
   - la version la plus récente l'emporte, et chaque modification est envoyée quelques secondes plus tard ;
   - *Quitter sur ce navigateur* ou *Supprimer le compte* (suppression en ligne, pour tous les appareils).
 
 ### Profils
 
-Avec un compte, **Compte → onglet Compte → Profils** permet de créer jusqu'à 6 profils, chacun avec son nom et sa couleur (noir, gris moyen, rouge, bleu, orange, vert), appliquée aux boutons noirs de l'interface.
+Avec un compte, **Réglages → Compte → Profils** permet de créer jusqu'à 6 profils, chacun avec son nom et sa couleur (noir, gris moyen, rouge, bleu, orange, vert, ou une couleur libre, foncée au besoin pour que le texte blanc reste lisible), appliquée aux boutons noirs de l'interface.
 - Propres à chaque profil : favoris (films et cinémas), alertes, filtres, réglages d'affichage et masquages. Communs : films vus. En haut d'Affichage et de Masquages, on choisit le profil à régler, ou tous.
 - Sur mobile, on glisse sur le côté d'un profil à l'autre, puis à la carte, en boucle ; sur ordinateur, onglets en haut de la colonne des filtres.
 - Stockage : `pc.profiles`, et des clés préfixées (`pc.p02.favMovies`…) pour les profils autres que le 01. Le profil affiché est propre à chaque appareil (`pcsync.profile`).
 - Dans la liste, le chiffre dans le signet est le nombre d’amis qui ont aussi le film en favori ; leurs noms sont dans la fiche du film, ligne « Intéressés ».
-- Alertes : la cloche sous le signet suit un film qui n’est pas à l’affiche. Dès qu’il a une séance, il passe en tête de liste sur fond noir. Le bouton « Alertes » de la barre du haut n’apparaît que s’il y en a au moins une ; Compte → Affichage les désactive.
+- Alertes : la cloche sous le signet suit un film qui n’est pas à l’affiche. Dès qu’il a une séance, il passe en tête de liste sur fond noir. Le bouton « Alertes » de la barre du haut n’apparaît que s’il y en a au moins une ; Réglages → Affichage les désactive.
 - Notifications (facultatif, par appareil) : chaque matin à 9 h, le Worker compare les alertes des appareils abonnés à `data/playing.json` (écrit à la publication) et annonce les arrivées ([worker/src/push.js](worker/src/push.js), [public/sw.js](public/sw.js)). Sur iPhone, l’app doit être sur l’écran d’accueil (iOS 16.4+). Nécessite le secret `VAPID_JWK` sur le Worker ; sans lui, rien n’est proposé.
 - « Équipe », dans la fiche d’un film, liste toute l’équipe (page casting d’Allociné, lue à la demande par le Worker). Toucher un nom lance la recherche de tous ses films, à l’affiche ou non.
 - Amis : on choisit le profil à partager ; ses favoris, ses alertes et les films vus sont visibles, chacun dans son onglet. Le lien, à envoyer ou à faire scanner en QR code, est le code de partage du compte (8 caractères, 16 pour les anciens) suivi de 2 caractères (chiffres ou lettres) tirés au hasard pour le profil ; un lien sans eux désigne le profil 01. Seuls les profils partagés sont publiés, mais 2 caractères ne font que 961 combinaisons : une personne qui a un lien pourrait retrouver un autre profil **partagé** en les essayant toutes.
