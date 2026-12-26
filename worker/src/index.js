@@ -289,6 +289,19 @@ async function shared(request, env, share, action, h) {
   return json({ error: 'méthode non autorisée' }, 405, h);
 }
 
+// Lancement de la mise à jour du programme (GitHub Actions), aux horaires de wrangler.toml
+const UPDATES = ['30 3 * * *', '0 19 * * MON', '0 15 * * TUE'];
+async function startUpdate(env) {
+  if (!env.DISPATCH_TOKEN) return console.warn('mise à jour : DISPATCH_TOKEN absent, crons GitHub seuls');
+  const r = await fetch(`https://api.github.com/repos/${env.REPO}/actions/workflows/deploy.yml/dispatches`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${env.DISPATCH_TOKEN}`, Accept: 'application/vnd.github+json', 'User-Agent': 'cloudflare-worker' },
+    body: JSON.stringify({ ref: 'main' }),
+  });
+  if (!r.ok) throw new Error(`mise à jour : GitHub ${r.status}`); // les crons GitHub prennent le relais
+  console.log('mise à jour lancée');
+}
+
 export default {
   async fetch(request, env, ctx) {
     const h = cors(request.headers.get('Origin'));
@@ -359,8 +372,9 @@ export default {
 
     return json({ error: 'méthode non autorisée' }, 405, h);
   },
-  // Plusieurs passages entre 7 h et 9 h UTC ; seuls ceux de 9 h à Paris (été comme hiver) comptent
+  // Mises à jour du programme, puis alertes : plusieurs passages entre 7 h et 9 h UTC ; seuls ceux de 9 h à Paris (été comme hiver) comptent
   async scheduled(event, env) {
+    if (UPDATES.includes(event.cron)) return startUpdate(env);
     const at = new Date(event.scheduledTime);
     if (at.toLocaleString('sv-SE', { timeZone: 'Europe/Paris', hour: '2-digit' }).slice(0, 2) !== '09') return;
     console.log('alertes', JSON.stringify(await notifyAlerts(env, at)));
